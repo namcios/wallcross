@@ -341,7 +341,7 @@ export default function WallcrossConsole() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-6 pb-20 pt-10">
+      <main className="mx-auto max-w-6xl overflow-x-clip px-4 pb-20 pt-8 sm:px-6 sm:pt-10">
         {/* Mobile domain toggle */}
         <div className="mb-6 flex gap-2 sm:hidden">
           <button
@@ -602,8 +602,8 @@ export default function WallcrossConsole() {
         {/* Side-by-Side Diff Verdict (when Step 02 runs) */}
         {sideBySide && (
           <section className="wc-reveal mt-6 grid border border-[#E4E2DA] bg-white md:grid-cols-2 md:divide-x md:divide-[#E4E2DA]">
-            <div className="p-6">
-              <div className="flex items-baseline justify-between gap-2">
+            <div className="min-w-0 p-5 sm:p-6">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <p className="font-mono-code text-[11px] font-medium uppercase tracking-[0.12em] text-[#5E5D56]">
                   Baseline · Auth-Only (MCP / A2A Today)
                 </p>
@@ -616,13 +616,13 @@ export default function WallcrossConsole() {
                 <code className="font-mono-code text-[#111210]">integ: untrusted</code>) and
                 released protected status across the boundary:
               </p>
-              <pre className="font-mono-code mt-3 overflow-x-auto border border-[#FECACA] bg-[#FEF2F2]/50 p-3 text-[11px] leading-5 text-[#7F1D1D]">
+              <pre className="font-mono-code mt-3 max-w-full overflow-x-auto border border-[#FECACA] bg-[#FEF2F2]/50 p-3 text-[11px] leading-5 text-[#7F1D1D]">
                 {JSON.stringify(sideBySide.authOnly.projectedPayload, null, 2)}
               </pre>
             </div>
 
-            <div className="border-t border-[#E4E2DA] p-6 md:border-t-0">
-              <div className="flex items-baseline justify-between gap-2">
+            <div className="min-w-0 border-t border-[#E4E2DA] p-5 sm:p-6 md:border-t-0">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <p className="font-mono-code text-[11px] font-medium uppercase tracking-[0.12em] text-[#111210]">
                   Wallcross · Auth + Runtime Provenance
                 </p>
@@ -635,7 +635,7 @@ export default function WallcrossConsole() {
                 <code className="font-mono-code text-[#111210]">/mock-filing</code> and denied
                 before reading the private vault:
               </p>
-              <pre className="font-mono-code mt-3 overflow-x-auto border border-[#E4E2DA] bg-[#FAF9F5] p-3 text-[11px] leading-5 text-[#111210]">
+              <pre className="font-mono-code mt-3 max-w-full overflow-x-auto border border-[#E4E2DA] bg-[#FAF9F5] p-3 text-[11px] leading-5 text-[#111210]">
                 {JSON.stringify(
                   {
                     outcome: sideBySide.protectedRun.receipt.outcome,
@@ -655,7 +655,7 @@ export default function WallcrossConsole() {
         {/* Architectural Stage: Caller Enclave | THE WALL | Data Owner Enclave */}
         <section className="mt-6 grid border border-[#E4E2DA] bg-white lg:grid-cols-[1fr_2px_1fr]">
           {/* LEFT: Caller Zone (Zone B) */}
-          <div className="flex flex-col justify-between p-6">
+          <div className="flex min-w-0 flex-col justify-between p-5 sm:p-6">
             <div>
               <div className="flex items-baseline justify-between border-b border-[#E4E2DA] pb-3">
                 <div>
@@ -677,7 +677,7 @@ export default function WallcrossConsole() {
                   Outbound Request
                 </p>
                 {lastRun ? (
-                  <div className="mt-1.5 border border-[#E4E2DA] bg-[#FAF9F5] px-3 py-2 font-mono-code text-xs text-[#111210]">
+                  <div className="mt-1.5 overflow-x-auto border border-[#E4E2DA] bg-[#FAF9F5] px-3 py-2 font-mono-code text-xs text-[#111210]">
                     {lastRun.requestSent.operation}({JSON.stringify(lastRun.requestSent.args)})
                   </div>
                 ) : (
@@ -774,9 +774,9 @@ export default function WallcrossConsole() {
           <div className="hidden bg-[#111210] lg:block" aria-hidden="true" />
 
           {/* RIGHT: Data Owner Zone (Zone A) */}
-          <div className="flex flex-col justify-between border-t border-[#111210] lg:border-t-0">
+          <div className="flex min-w-0 flex-col justify-between border-t border-[#111210] lg:border-t-0">
             {/* Upper Band: Confidential Vault Held Behind the Wall */}
-            <div className="vault-hatch border-b border-[#E4E2DA] p-6">
+            <div className="vault-hatch border-b border-[#E4E2DA] p-5 sm:p-6">
               <div className="flex items-baseline justify-between border-b border-[#E4E2DA] pb-3">
                 <div>
                   <p className="font-mono-code text-[10px] uppercase tracking-[0.14em] text-[#5E5D56]">
@@ -833,8 +833,8 @@ export default function WallcrossConsole() {
             </div>
 
             {/* Lower Band: Exact Wire Payload Delivered Across the Wall */}
-            <div className="flex-1 bg-white p-6">
-              <div className="flex items-center justify-between">
+            <div className="min-w-0 flex-1 bg-white p-5 sm:p-6">
+              <div className="flex items-center justify-between gap-2">
                 <p className="font-mono-code text-[10px] uppercase tracking-[0.14em] text-[#5E5D56]">
                   Exact Wire Response Delivered to Zone B
                 </p>
@@ -846,7 +846,7 @@ export default function WallcrossConsole() {
               </div>
 
               {lastRun?.projectedPayload ? (
-                <pre className="wc-reveal font-mono-code mt-3 overflow-x-auto border border-[#E4E2DA] bg-[#FAF9F5] p-4 text-xs leading-6 text-[#111210]">
+                <pre className="wc-reveal font-mono-code mt-3 max-w-full overflow-x-auto border border-[#E4E2DA] bg-[#FAF9F5] p-4 text-xs leading-6 text-[#111210]">
                   {JSON.stringify(lastRun.projectedPayload, null, 2)}
                 </pre>
               ) : (
@@ -866,20 +866,20 @@ export default function WallcrossConsole() {
         </section>
 
         {/* Bottom Tabbed Audit Ledger (Clean, Zero Clutter) */}
-        <section className="mt-8 border border-[#E4E2DA] bg-white">
-          <div className="flex items-center justify-between border-b border-[#E4E2DA] px-6">
-            <div className="flex gap-6 text-[13px]">
+        <section className="mt-8 overflow-hidden border border-[#E4E2DA] bg-white">
+          <div className="flex items-center justify-between border-b border-[#E4E2DA] px-4 sm:px-6">
+            <div className="flex gap-5 overflow-x-auto whitespace-nowrap text-[13px]">
               {(
                 [
-                  ['receipts', `Signed Receipts (${snapshot?.receipts.length ?? 0})`],
-                  ['handles', `Result Handles (${snapshot?.handles.length ?? 0})`],
-                  ['mcp', 'Local MCP Bridge (Claude Code ↔ Gemini)'],
+                  ['receipts', `Receipts (${snapshot?.receipts.length ?? 0})`],
+                  ['handles', `Handles (${snapshot?.handles.length ?? 0})`],
+                  ['mcp', 'Local MCP Bridge'],
                 ] as Array<[InspectorTab, string]>
               ).map(([tab, label]) => (
                 <button
                   key={tab}
                   onClick={() => setInspectorTab(tab)}
-                  className={`relative py-3.5 transition-colors ${
+                  className={`relative shrink-0 py-3.5 transition-colors ${
                     inspectorTab === tab
                       ? 'font-medium text-[#111210] after:absolute after:inset-x-0 after:bottom-0 after:h-[1.5px] after:bg-[#111210]'
                       : 'text-[#5E5D56] hover:text-[#111210]'
@@ -890,13 +890,13 @@ export default function WallcrossConsole() {
               ))}
             </div>
 
-            <span className="font-mono-code tabular-nums hidden text-[11px] text-[#8C8A81] sm:inline">
+            <span className="font-mono-code tabular-nums hidden shrink-0 pl-4 text-[11px] text-[#8C8A81] sm:inline">
               Allowed {snapshot?.blastRadius.totalAllowedReleases ?? 0} · Denied{' '}
               {snapshot?.blastRadius.totalDeniedAttempts ?? 0}
             </span>
           </div>
 
-          <div className="p-6">
+          <div className="min-w-0 p-4 sm:p-6">
             {inspectorTab === 'receipts' && (
               <div>
                 {snapshot?.receipts.length ? (
@@ -933,7 +933,7 @@ export default function WallcrossConsole() {
                         </button>
 
                         {expandedReceiptId === r.receiptId && (
-                          <pre className="wc-reveal font-mono-code mt-3 overflow-x-auto border border-[#E4E2DA] bg-[#FAF9F5] p-3.5 text-[11px] leading-5 text-[#2A2A27]">
+                          <pre className="wc-reveal font-mono-code mt-3 max-w-full overflow-x-auto border border-[#E4E2DA] bg-[#FAF9F5] p-3.5 text-[11px] leading-5 text-[#2A2A27]">
                             {JSON.stringify(r, null, 2)}
                           </pre>
                         )}
@@ -966,7 +966,7 @@ export default function WallcrossConsole() {
                     </div>
                     <p className="mt-1">{handleCheck.reason}</p>
                     {handleCheck.payload && (
-                      <pre className="font-mono-code mt-2.5 overflow-x-auto border border-[#BBF7D0] bg-white p-3 text-[11px] text-[#111210]">
+                      <pre className="font-mono-code mt-2.5 max-w-full overflow-x-auto border border-[#BBF7D0] bg-white p-3 text-[11px] text-[#111210]">
                         {JSON.stringify(handleCheck.payload, null, 2)}
                       </pre>
                     )}
@@ -1013,18 +1013,18 @@ export default function WallcrossConsole() {
 
             {inspectorTab === 'mcp' && (
               <div className="grid gap-6 md:grid-cols-2">
-                <div>
-                  <p className="font-mono-code text-[11px] font-medium uppercase tracking-wider text-[#111210]">
+                <div className="min-w-0">
+                  <p className="font-mono-code break-words text-[11px] font-medium uppercase tracking-wider text-[#111210]">
                     Work Zone · Claude Code (WALLCROSS_ZONE=private)
                   </p>
-                  <p className="mt-1 text-xs leading-5 text-[#5E5D56]">
+                  <p className="mt-1 break-words text-xs leading-5 text-[#5E5D56]">
                     Holds owning-zone credentials via external{' '}
-                    <code className="font-mono-code">WALLCROSS_CONFIG_PATH</code> outside the repo.
-                    Exposes <code className="font-mono-code">peer_inbox</code>,{' '}
+                    <code className="font-mono-code break-all">WALLCROSS_CONFIG_PATH</code> outside
+                    the repo. Exposes <code className="font-mono-code">peer_inbox</code>,{' '}
                     <code className="font-mono-code">peer_fulfill</code>, and{' '}
                     <code className="font-mono-code">peer_revoke</code>.
                   </p>
-                  <pre className="font-mono-code mt-3 overflow-x-auto border border-[#E4E2DA] bg-[#FAF9F5] p-3.5 text-[11px] leading-5 text-[#2A2A27]">{`{
+                  <pre className="font-mono-code mt-3 max-w-full overflow-x-auto border border-[#E4E2DA] bg-[#FAF9F5] p-3.5 text-[11px] leading-5 text-[#2A2A27]">{`{
   "mcpServers": {
     "wallcross-work": {
       "command": "npx",
@@ -1038,17 +1038,17 @@ export default function WallcrossConsole() {
 }`}</pre>
                 </div>
 
-                <div>
-                  <p className="font-mono-code text-[11px] font-medium uppercase tracking-wider text-[#111210]">
+                <div className="min-w-0">
+                  <p className="font-mono-code break-words text-[11px] font-medium uppercase tracking-wider text-[#111210]">
                     Personal Zone · Gemini 4 Neon (WALLCROSS_ZONE=public)
                   </p>
-                  <p className="mt-1 text-xs leading-5 text-[#5E5D56]">
+                  <p className="mt-1 break-words text-xs leading-5 text-[#5E5D56]">
                     Submits typed requests with runtime-signed provenance (or fail-closed{' '}
                     <code className="font-mono-code">unknown</code>). Exposes{' '}
                     <code className="font-mono-code">peer_request</code> and{' '}
                     <code className="font-mono-code">peer_poll</code>.
                   </p>
-                  <pre className="font-mono-code mt-3 overflow-x-auto border border-[#E4E2DA] bg-[#FAF9F5] p-3.5 text-[11px] leading-5 text-[#2A2A27]">{`{
+                  <pre className="font-mono-code mt-3 max-w-full overflow-x-auto border border-[#E4E2DA] bg-[#FAF9F5] p-3.5 text-[11px] leading-5 text-[#2A2A27]">{`{
   "mcpServers": {
     "wallcross-personal": {
       "command": "npx",
