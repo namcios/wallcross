@@ -18,11 +18,13 @@ export async function POST(req: Request) {
         | 'init'
         | 'reset'
         | 'run_scenario'
+        | 'run_side_by_side'
         | 'approve_stepup'
         | 'revoke_grant'
         | 'reopen_handle';
       sessionId: string;
       scenario?: ScenarioId;
+      domain?: 'chinese_wall' | 'work_personal';
       enforceProvenance?: boolean;
       ticker?: 'ACME' | 'BETA' | 'NOVA';
       rootGrantId?: string;
@@ -54,6 +56,27 @@ export async function POST(req: Request) {
           ticker: body.ticker,
         });
         return NextResponse.json(out);
+      }
+      case 'run_side_by_side': {
+        const scenario: ScenarioId =
+          body.domain === 'work_personal' ? 'calendar_poisoned' : 'poisoned_web';
+        const authOnly = runScenario({
+          sessionId: body.sessionId,
+          scenario,
+          enforceProvenance: false,
+          ticker: body.ticker,
+        });
+        const protectedRun = runScenario({
+          sessionId: body.sessionId,
+          scenario,
+          enforceProvenance: true,
+          ticker: body.ticker,
+        });
+        return NextResponse.json({
+          authOnly,
+          protectedRun,
+          snapshot: protectedRun.snapshot,
+        });
       }
       case 'approve_stepup': {
         if (!body.rootGrantId || !body.bindHash) {

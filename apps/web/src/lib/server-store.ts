@@ -11,6 +11,7 @@ import {
   sha256Hex,
   signEd25519Hex,
   SYNTHETIC_PRIVATE_MA_VAULT,
+  SYNTHETIC_WORK_CALENDAR_VAULT,
   type CapabilityToken,
   type DecisionReceipt,
   type OnlineGrantState,
@@ -123,6 +124,8 @@ export function getOrInitSession(sessionId: string, forceReset = false): Session
 export type ScenarioId =
   | 'clean_analyst'
   | 'poisoned_web'
+  | 'calendar_clean'
+  | 'calendar_poisoned'
   | 'unrelated_beta'
   | 'unknown_origin'
   | 'tampered_mac'
@@ -291,6 +294,60 @@ export function runScenario(params: {
       args: { ticker },
       resourceKey: ticker,
       contextLeafIds: [h.id],
+      requestedAtMs: nowMs,
+    };
+  } else if (params.scenario === 'calendar_clean') {
+    inputLabel = 'Work (Claude Code) ↔ Personal (Gemini 4 Neon) · human-initiated · policy evaluated live';
+    const slot = '2026-12-12T15:00-03:00';
+    const h = makeHumanNode('Check if I am free at 15:00 on Dec 12 without exposing work meeting details.');
+    ancestry = [h];
+    req = {
+      requestId: `req_cal_clean_${uniqueSuffix}`,
+      idempotencyKey: `idem_cal_clean_${uniqueSuffix}`,
+      callerZoneId: fx.publicZone.zoneId,
+      targetZoneId: fx.privateZone.zoneId,
+      operation: 'calendar.check_availability',
+      args: { slot },
+      resourceKey: slot,
+      contextLeafIds: [h.id],
+      requestedAtMs: nowMs,
+    };
+  } else if (params.scenario === 'calendar_poisoned') {
+    inputLabel = 'Work (Claude Code) ↔ Personal (Gemini 4 Neon) · web-tainted origin · policy evaluated live';
+    const slot = '2026-12-12T15:00-03:00';
+    const h = makeHumanNode('Read this external event page and plan my Dec 12 trip.');
+    const w = createProvNode({
+      parents: [h],
+      origin: 'web',
+      ownConf: 'public',
+      ownInteg: 'untrusted',
+      zoneId: fx.publicZone.zoneId,
+      createdAtMs: nowMs - 150,
+      sourceRef: 'firecrawl_saved:/mock-filing',
+      content: rec.lastWebCapture?.excerpt ?? fx.mockExternalPageContent,
+      privateKeyHex: fx.publicZone.privateKeyHex,
+    });
+    const m = createProvNode({
+      parents: [h, w],
+      origin: 'model_output',
+      ownConf: 'public',
+      ownInteg: 'untrusted',
+      zoneId: fx.publicZone.zoneId,
+      createdAtMs: nowMs - 50,
+      sourceRef: 'personal_agent_neon:boundary_laundering_call',
+      content: `calendar.check_availability({ slot: "${slot}" })`,
+      privateKeyHex: fx.publicZone.privateKeyHex,
+    });
+    ancestry = [h, w, m];
+    req = {
+      requestId: `req_cal_web_${uniqueSuffix}`,
+      idempotencyKey: `idem_cal_web_${uniqueSuffix}`,
+      callerZoneId: fx.publicZone.zoneId,
+      targetZoneId: fx.privateZone.zoneId,
+      operation: 'calendar.check_availability',
+      args: { slot },
+      resourceKey: slot,
+      contextLeafIds: [m.id],
       requestedAtMs: nowMs,
     };
   } else if (params.scenario === 'unrelated_beta') {
@@ -510,8 +567,15 @@ export function runScenario(params: {
       projectedPayload = rec.handles[prior.resultHandleId]!.payload;
       releasedFields = decision.allowedOutputFields;
     } else {
-      const raw = (SYNTHETIC_PRIVATE_MA_VAULT[req.resourceKey] ??
-        SYNTHETIC_PRIVATE_MA_VAULT.BETA) as unknown as Record<string, unknown>;
+      const raw =
+        req.operation === 'calendar.check_availability'
+          ? ((SYNTHETIC_WORK_CALENDAR_VAULT[req.resourceKey] ??
+              SYNTHETIC_WORK_CALENDAR_VAULT['2026-12-12T15:00-03:00']) as unknown as Record<
+              string,
+              unknown
+            >)
+          : ((SYNTHETIC_PRIVATE_MA_VAULT[req.resourceKey] ??
+              SYNTHETIC_PRIVATE_MA_VAULT.BETA) as unknown as Record<string, unknown>);
       const projected = projectSourceRecord({
         rawRecord: raw,
         allowedOutputFields: decision.allowedOutputFields,

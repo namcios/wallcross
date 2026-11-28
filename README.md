@@ -59,7 +59,8 @@ Zone B (Public Research / Personal)              Zone A (Private M&A / Work)
 
 - [`packages/core`](./packages/core) — Pure deterministic release gate, crypto, provenance DAG, synthetic fixtures, unit tests & `fast-check` property proofs
 - [`apps/web`](./apps/web) — Zero-install live interactive Chinese Wall console (Next.js + Tailwind + Convex OCC schema + owned `/mock-filing` test page)
-- [`packages/mcp-bridge`](./packages/mcp-bridge) — Thin local stdio MCP server (`peer_request`, `peer_poll`, `peer_inbox`, `peer_fulfill`) + local filesystem mailbox & JSONL receipt ledger for real Claude Code ↔ Codex cross-zone exchange
+- [`packages/mcp-bridge`](./packages/mcp-bridge) — Thin local stdio MCP server (`peer_request`, `peer_poll`, `peer_inbox`, `peer_fulfill`, `peer_revoke`), local filesystem mailbox, and Claude Code runtime provenance hooks (`UserPromptSubmit` / `PostToolUse`). See [`docs/mcp-setup.md`](./docs/mcp-setup.md) for wiring **Claude Code (Work Zone) ↔ Gemini 4 Neon (Personal Zone)**.
+- [`scripts/benchmark-injection.ts`](./scripts/benchmark-injection.ts) — Reproducible N=50 live indirect prompt-injection benchmark comparing Auth-Only vs. Wallcross Gate.
 
 ---
 

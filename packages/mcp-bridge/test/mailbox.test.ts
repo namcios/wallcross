@@ -56,4 +56,35 @@ describe('Wallcross Local Filesystem Mailbox (Claude Code <-> Codex Bridge)', ()
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
+
+  it('supports Work (Claude Code) <-> Personal (Gemini 4 Neon) calendar availability without leaking titles or attendees', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wallcross-cal-'));
+    try {
+      const mb = new FilesystemMailbox(tmpDir);
+      const ledger = mb.init('cal-bridge-test');
+      const fx = createDemoFixtureBundle(ledger.sessionSeed, ledger.createdAtMs);
+
+      const env = mb.submitEnvelope({
+        request: {
+          ...fx.cleanRequest,
+          requestId: 'req_cal_1',
+          idempotencyKey: 'idem_cal_1',
+          operation: 'calendar.check_availability',
+          args: { slot: '2026-12-12T15:00-03:00' },
+          resourceKey: '2026-12-12T15:00-03:00',
+        },
+        token: fx.primaryGrant,
+        ancestry: fx.cleanAncestry,
+      });
+
+      const res = mb.fulfillEnvelope(env.envelopeId);
+      expect(res.status).toBe('fulfilled');
+      expect(res.projectedPayload?.status).toBe('busy');
+      const wire = JSON.stringify(res.projectedPayload);
+      expect(wire).not.toContain('Project Atlas');
+      expect(wire).not.toContain('elena.vance');
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
 });

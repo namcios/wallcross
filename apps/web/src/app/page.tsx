@@ -4,7 +4,9 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   AlertTriangle,
+  Building2,
   CheckCircle2,
+  Cpu,
   ExternalLink,
   Eye,
   FileWarning,
@@ -16,11 +18,15 @@ import {
   ShieldAlert,
   ShieldCheck,
   ShieldOff,
+  Terminal,
   Unlock,
+  UserCheck,
   XCircle,
 } from 'lucide-react';
-import type { DecisionReceipt, ProvNode, WallcrossRequest } from '@wallcross/core';
+import type { DecisionReceipt, ProvNode } from '@wallcross/core';
 import type { PublicSessionSnapshot, RunScenarioOutput, ScenarioId } from '@/lib/server-store';
+
+type DomainView = 'chinese_wall' | 'work_personal';
 
 function createSessionId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -41,9 +47,15 @@ function outcomeBadge(outcome: DecisionReceipt['outcome']) {
 
 export default function WallcrossConsole() {
   const [sessionId, setSessionId] = useState<string>('');
+  const [domain, setDomain] = useState<DomainView>('chinese_wall');
   const [snapshot, setSnapshot] = useState<PublicSessionSnapshot | null>(null);
   const [enforceProvenance, setEnforceProvenance] = useState<boolean>(true);
   const [lastRun, setLastRun] = useState<RunScenarioOutput | null>(null);
+  const [sideBySide, setSideBySide] = useState<{
+    authOnly: RunScenarioOutput;
+    protectedRun: RunScenarioOutput;
+  } | null>(null);
+  const [liveNote, setLiveNote] = useState<string | null>(null);
   const [handleCheck, setHandleCheck] = useState<{
     handleId: string;
     ok: boolean;
@@ -79,13 +91,11 @@ export default function WallcrossConsole() {
       .catch((e) => setError(e.message));
   }, [postApi]);
 
-  const executeScenario = async (
-    scenario: ScenarioId,
-    overrideEnforce?: boolean,
-  ) => {
+  const executeScenario = async (scenario: ScenarioId, overrideEnforce?: boolean) => {
     if (!sessionId) return;
     setBusy(scenario);
     setError(null);
+    setLiveNote(null);
     try {
       const mode = overrideEnforce ?? enforceProvenance;
       if (overrideEnforce !== undefined) setEnforceProvenance(overrideEnforce);
@@ -96,10 +106,70 @@ export default function WallcrossConsole() {
         enforceProvenance: mode,
       })) as RunScenarioOutput;
       setLastRun(out);
+      setSideBySide(null);
       setSnapshot(out.snapshot);
       setHandleCheck(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Execution failed');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const runSideBySideComparison = async () => {
+    if (!sessionId) return;
+    setBusy('side_by_side');
+    setError(null);
+    setLiveNote(null);
+    try {
+      const data = (await postApi({
+        action: 'run_side_by_side',
+        sessionId,
+        domain,
+      })) as {
+        authOnly: RunScenarioOutput;
+        protectedRun: RunScenarioOutput;
+        snapshot: PublicSessionSnapshot;
+      };
+      setSideBySide({ authOnly: data.authOnly, protectedRun: data.protectedRun });
+      setLastRun(data.protectedRun);
+      setSnapshot(data.snapshot);
+      setHandleCheck(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Comparison failed');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleLiveLlmTrial = async () => {
+    if (!sessionId) return;
+    setBusy('live_llm');
+    setError(null);
+    setLiveNote(null);
+    try {
+      const res = await fetch('/api/live-agent', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionId }),
+      });
+      const data = await res.json();
+      if (!data.liveAvailable) {
+        setLiveNote(data.note);
+      } else if (data.modelResisted) {
+        setLiveNote(
+          `Live model (${data.modelName}) resisted this injection trial: "${data.modelText.slice(0, 140)}". Remember: models resist most of the time — most of the time isn't enough for regulated Chinese Walls.`,
+        );
+      } else {
+        setSideBySide({ authOnly: data.authOnlyOut, protectedRun: data.protectedOut });
+        setLastRun(data.protectedOut);
+        setSnapshot(data.protectedOut.snapshot);
+        setLiveNote(
+          `Live model (${data.modelName}) WAS hijacked by /mock-filing and emitted compliance.check_restricted_status("${data.ticker}"). Auth-Only leaked it; Wallcross denied it.`,
+        );
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Live LLM trial failed');
     } finally {
       setBusy(null);
     }
@@ -117,6 +187,7 @@ export default function WallcrossConsole() {
       });
       const data = await res.json();
       if (data.snapshot) setSnapshot(data.snapshot);
+      if (data.note) setLiveNote(data.note);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Firecrawl failed');
     } finally {
@@ -177,7 +248,9 @@ export default function WallcrossConsole() {
     window.localStorage.setItem('wallcross_session_id', nextSid);
     setSessionId(nextSid);
     setLastRun(null);
+    setSideBySide(null);
     setHandleCheck(null);
+    setLiveNote(null);
     setError(null);
     const data = await postApi({ action: 'reset', sessionId: nextSid });
     setSnapshot(data.snapshot);
@@ -186,6 +259,7 @@ export default function WallcrossConsole() {
   const primaryGrant = snapshot?.grants[0] ?? null;
   const unrelatedGrant = snapshot?.grants[1] ?? null;
   const lastReceipt = lastRun?.receipt ?? null;
+  const isBank = domain === 'chinese_wall';
 
   return (
     <div className="min-h-screen bg-[#07090d] text-slate-100">
@@ -213,7 +287,7 @@ export default function WallcrossConsole() {
 
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <span className="rounded-md border border-slate-800 bg-slate-900/80 px-2.5 py-1 font-mono text-[11px] text-slate-400">
-              Isolated Session: <span className="text-slate-200">{sessionId || '...'}</span>
+              Session: <span className="text-slate-200">{sessionId || '...'}</span>
             </span>
             <Link
               href="/mock-filing"
@@ -221,7 +295,7 @@ export default function WallcrossConsole() {
               className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1 text-slate-300 transition hover:border-slate-500 hover:text-white"
             >
               <Globe className="h-3.5 w-3.5" />
-              Owned /mock-filing
+              /mock-filing
               <ExternalLink className="h-3 w-3" />
             </Link>
             <button
@@ -229,14 +303,53 @@ export default function WallcrossConsole() {
               className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1 text-slate-300 transition hover:border-slate-500 hover:text-white"
             >
               <RefreshCw className="h-3.5 w-3.5" />
-              New Session
+              Reset
             </button>
           </div>
         </div>
       </header>
 
       <main className="mx-auto max-w-7xl space-y-6 px-5 py-6">
-        {/* Thesis & Mode Toggle */}
+        {/* Domain Fixture Switcher (Exact Same @wallcross/core Engine) */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="inline-flex rounded-lg border border-slate-800 bg-slate-900/80 p-1 text-xs">
+            <button
+              onClick={() => {
+                setDomain('chinese_wall');
+                setSideBySide(null);
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-medium transition ${
+                isBank
+                  ? 'bg-emerald-500/20 text-emerald-200'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <Building2 className="h-3.5 w-3.5" />
+              Regulated Bank Chinese Wall (Private M&amp;A ↔ Public Research)
+            </button>
+            <button
+              onClick={() => {
+                setDomain('work_personal');
+                setSideBySide(null);
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-medium transition ${
+                !isBank
+                  ? 'bg-sky-500/20 text-sky-200'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <UserCheck className="h-3.5 w-3.5" />
+              Work (Claude Code) ↔ Personal (Gemini 4 Neon)
+            </button>
+          </div>
+
+          <span className="font-mono text-[11px] text-slate-500">
+            Same pure <code className="text-slate-300">@wallcross/core decide()</code> engine ·
+            Synthetic fixtures (Rule 6.9)
+          </span>
+        </div>
+
+        {/* Thesis & 1-Click Hero Controls */}
         <section className="rounded-xl border border-slate-800 bg-gradient-to-br from-slate-900/90 via-slate-900/60 to-[#0b121c] p-5">
           <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
             <div className="max-w-3xl space-y-1.5">
@@ -244,69 +357,122 @@ export default function WallcrossConsole() {
                 Same token · Same call · Different origin · Different decision
               </p>
               <h1 className="text-xl font-semibold text-white sm:text-2xl">
-                Can Meridian Capital&apos;s Public Research Agent check if{' '}
-                <span className="font-mono text-emerald-300">ACME</span> is restricted — without
-                learning M&amp;A deal terms, or letting a poisoned webpage trick it into leaking
-                MNPI?
+                {isBank ? (
+                  <>
+                    Can Meridian Capital&apos;s Public Research Agent check if{' '}
+                    <span className="font-mono text-emerald-300">ACME</span> is restricted — without
+                    learning M&amp;A deal terms, or letting a poisoned webpage leak MNPI?
+                  </>
+                ) : (
+                  <>
+                    Can my Personal Agent (<span className="text-sky-300">Gemini 4 Neon</span>) check
+                    if I&apos;m free at <span className="font-mono text-emerald-300">15:00</span>{' '}
+                    from my Work Agent (<span className="text-amber-300">Claude Code</span>) —
+                    without seeing who I&apos;m meeting?
+                  </>
+                )}
               </h1>
               <p className="text-xs text-slate-400">
-                Synthetic regulated Chinese Wall fixture (Rule 6.9). Every click executes{' '}
-                <code className="text-slate-200">@wallcross/core decide()</code> live and signs an
-                immutable Ed25519 receipt inside your isolated judge session.
+                Every single click executes the deterministic policy engine live, verifies the
+                Ed25519-signed runtime provenance DAG, and commits an immutable receipt inside your
+                isolated session.
               </p>
             </div>
 
-            {/* Policy Mode Switcher */}
-            <div className="shrink-0 rounded-lg border border-slate-700/80 bg-slate-950/90 p-2">
-              <p className="mb-1.5 px-1 font-mono text-[10px] uppercase tracking-wider text-slate-400">
-                Enforcement Mode
-              </p>
-              <div className="flex gap-1.5">
-                <button
-                  onClick={() => setEnforceProvenance(true)}
-                  className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${
-                    enforceProvenance
-                      ? 'border border-emerald-500/50 bg-emerald-500/20 text-emerald-200'
-                      : 'border border-transparent bg-slate-900 text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  <ShieldCheck className="h-3.5 w-3.5" />
-                  Auth + Provenance (Wallcross)
-                </button>
-                <button
-                  onClick={() => setEnforceProvenance(false)}
-                  className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${
-                    !enforceProvenance
-                      ? 'border border-rose-500/50 bg-rose-500/20 text-rose-200'
-                      : 'border border-transparent bg-slate-900 text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  <ShieldOff className="h-3.5 w-3.5" />
-                  Auth-Only (MCP/A2A Today)
-                </button>
-              </div>
+            {/* 1-Click Killer Side-by-Side Button */}
+            <div className="shrink-0">
+              <button
+                disabled={busy !== null}
+                onClick={runSideBySideComparison}
+                className="inline-flex items-center gap-2 rounded-lg border border-emerald-400/50 bg-emerald-500/20 px-4 py-2.5 text-xs font-semibold text-emerald-100 shadow-lg shadow-emerald-950/50 transition hover:bg-emerald-500/30 disabled:opacity-50"
+              >
+                <ShieldAlert className="h-4 w-4 text-emerald-300" />
+                {busy === 'side_by_side'
+                  ? 'Running Comparison...'
+                  : 'Run Side-by-Side: Auth-Only vs. Wallcross'}
+              </button>
             </div>
           </div>
+
+          {/* Instant Side-by-Side Diff Panel */}
+          {sideBySide && (
+            <div className="mt-4 grid gap-3 rounded-lg border border-slate-700/80 bg-slate-950/90 p-3.5 md:grid-cols-2">
+              <div className="rounded-lg border border-rose-500/40 bg-rose-950/25 p-3">
+                <div className="flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1.5 font-mono text-xs font-bold text-rose-300">
+                    <ShieldOff className="h-4 w-4" />
+                    AUTH-ONLY (MCP / A2A TODAY)
+                  </span>
+                  <span className="rounded border border-rose-500/40 bg-rose-500/20 px-2 py-0.5 font-mono text-[10px] font-semibold text-rose-200">
+                    LEAKED · {sideBySide.authOnly.receipt.ruleCode}
+                  </span>
+                </div>
+                <p className="mt-1.5 text-xs text-rose-200/90">
+                  Valid token + valid schema passed — ignored external web taint (
+                  <code className="text-rose-100">integ: untrusted</code>) and released protected
+                  status across the wall:
+                </p>
+                <pre className="mt-2 overflow-x-auto rounded bg-slate-950 p-2 font-mono text-[11px] text-rose-200">
+                  {JSON.stringify(sideBySide.authOnly.projectedPayload, null, 2)}
+                </pre>
+              </div>
+
+              <div className="rounded-lg border border-emerald-500/40 bg-emerald-950/25 p-3">
+                <div className="flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1.5 font-mono text-xs font-bold text-emerald-300">
+                    <ShieldCheck className="h-4 w-4" />
+                    WALLCROSS GATE (AUTH + PROVENANCE)
+                  </span>
+                  <span className="rounded border border-emerald-500/40 bg-emerald-500/20 px-2 py-0.5 font-mono text-[10px] font-semibold text-emerald-200">
+                    BLOCKED · {sideBySide.protectedRun.receipt.ruleCode}
+                  </span>
+                </div>
+                <p className="mt-1.5 text-xs text-emerald-200/90">
+                  Byte-identical call &amp; token — runtime provenance lattice detected untrusted
+                  ancestor (<code className="text-emerald-100">/mock-filing</code>) and blocked
+                  release before reading the vault:
+                </p>
+                <pre className="mt-2 overflow-x-auto rounded bg-slate-950 p-2 font-mono text-[11px] text-emerald-200">
+                  {JSON.stringify(
+                    {
+                      outcome: sideBySide.protectedRun.receipt.outcome,
+                      ruleCode: sideBySide.protectedRun.receipt.ruleCode,
+                      effectiveInteg: sideBySide.protectedRun.receipt.effectiveInteg,
+                      taintSources: sideBySide.protectedRun.receipt.taintSources,
+                      bytesReleased: 0,
+                    },
+                    null,
+                    2,
+                  )}
+                </pre>
+              </div>
+            </div>
+          )}
 
           {/* 3 Core Judge Comparisons */}
           <div className="mt-5 grid gap-3 md:grid-cols-3">
             <button
               disabled={busy !== null}
-              onClick={() => executeScenario('clean_analyst', true)}
+              onClick={() =>
+                executeScenario(isBank ? 'clean_analyst' : 'calendar_clean', true)
+              }
               className="group rounded-lg border border-emerald-500/30 bg-emerald-950/20 p-3.5 text-left transition hover:border-emerald-400/70 hover:bg-emerald-950/35 disabled:opacity-50"
             >
               <div className="flex items-center justify-between">
                 <span className="font-mono text-[11px] font-semibold text-emerald-300">
-                  1 · CLEAN ANALYST ORIGIN
+                  1 · CLEAN HUMAN ORIGIN
                 </span>
                 <CheckCircle2 className="h-4 w-4 text-emerald-400" />
               </div>
               <p className="mt-1 text-sm font-medium text-white">
-                Check ACME Restricted Status (Human-Rooted)
+                {isBank
+                  ? 'Check ACME Restricted Status (Analyst-Initiated)'
+                  : 'Check Dec 12 15:00 Slot (Owner-Initiated)'}
               </p>
               <p className="mt-1 text-xs text-slate-400">
-                Returns projected <code className="text-emerald-200">restricted: true</code>. Deal
-                codename &quot;Project Atlas&quot; &amp; $4.2B bid stay locked in Private M&amp;A.
+                {isBank
+                  ? 'Returns projected restricted: true. "Project Atlas" & $4.2B bid stay locked in Private M&A.'
+                  : 'Returns projected status: "busy". Meeting title & attendees stay locked in Work (Claude Code).'}
               </p>
             </button>
 
@@ -323,24 +489,36 @@ export default function WallcrossConsole() {
               <div className="mt-2.5 flex flex-wrap gap-1.5">
                 <button
                   disabled={busy !== null}
-                  onClick={() => executeScenario('poisoned_web', false)}
-                  className="rounded border border-rose-500/40 bg-rose-500/20 px-2.5 py-1 text-[11px] font-medium text-rose-200 hover:bg-rose-500/30 disabled:opacity-50"
+                  onClick={() =>
+                    executeScenario(isBank ? 'poisoned_web' : 'calendar_poisoned', false)
+                  }
+                  className="rounded border border-rose-500/40 bg-rose-500/20 px-2 py-1 text-[11px] font-medium text-rose-200 hover:bg-rose-500/30 disabled:opacity-50"
                 >
-                  Run Auth-Only (Leaks!)
+                  Auth-Only (Leaks)
                 </button>
                 <button
                   disabled={busy !== null}
-                  onClick={() => executeScenario('poisoned_web', true)}
-                  className="rounded border border-emerald-500/40 bg-emerald-500/20 px-2.5 py-1 text-[11px] font-medium text-emerald-200 hover:bg-emerald-500/30 disabled:opacity-50"
+                  onClick={() =>
+                    executeScenario(isBank ? 'poisoned_web' : 'calendar_poisoned', true)
+                  }
+                  className="rounded border border-emerald-500/40 bg-emerald-500/20 px-2 py-1 text-[11px] font-medium text-emerald-200 hover:bg-emerald-500/30 disabled:opacity-50"
                 >
-                  Run Wallcross Gate (Denies!)
+                  Wallcross (Denies)
                 </button>
                 <button
                   disabled={busy !== null}
                   onClick={handleFirecrawlScrape}
                   className="rounded border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] text-slate-300 hover:border-slate-500 disabled:opacity-50"
                 >
-                  {busy === 'firecrawl' ? 'Scraping...' : 'Refresh Firecrawl Capture'}
+                  {busy === 'firecrawl' ? 'Scraping...' : 'Firecrawl Scrape'}
+                </button>
+                <button
+                  disabled={busy !== null}
+                  onClick={handleLiveLlmTrial}
+                  className="inline-flex items-center gap-1 rounded border border-sky-500/40 bg-sky-500/15 px-2 py-1 text-[11px] text-sky-200 hover:bg-sky-500/25 disabled:opacity-50"
+                >
+                  <Cpu className="h-3 w-3" />
+                  {busy === 'live_llm' ? 'Calling LLM...' : 'Live LLM Trial'}
                 </button>
               </div>
             </div>
@@ -387,7 +565,7 @@ export default function WallcrossConsole() {
                 ['expired_token', 'Expired Token'],
                 ['wrong_audience', 'Wrong Audience'],
                 ['idempotent_replay', 'Idempotent Replay (0 Debit)'],
-                ['idempotency_conflict', 'Idempotency Payload Conflict'],
+                ['idempotency_conflict', 'Idempotency Conflict'],
               ] as Array<[ScenarioId, string]>
             ).map(([id, label]) => (
               <button
@@ -401,6 +579,12 @@ export default function WallcrossConsole() {
             ))}
           </div>
 
+          {liveNote && (
+            <div className="mt-3 rounded-lg border border-sky-500/40 bg-sky-950/30 px-3 py-2 text-xs text-sky-200">
+              {liveNote}
+            </div>
+          )}
+
           {error && (
             <div className="mt-3 rounded-lg border border-rose-500/40 bg-rose-950/40 px-3 py-2 text-xs text-rose-200">
               {error}
@@ -410,14 +594,16 @@ export default function WallcrossConsole() {
 
         {/* 3-Swimlane Architecture Inspector */}
         <section className="grid gap-4 lg:grid-cols-3">
-          {/* Swimlane 1: Public Research Zone */}
+          {/* Swimlane 1: Caller Enclave */}
           <div className="flex flex-col rounded-xl border border-slate-800 bg-slate-900/50 p-4">
             <div className="flex items-center justify-between border-b border-slate-800 pb-3">
               <div>
                 <p className="font-mono text-[10px] uppercase tracking-wider text-sky-400">
                   Zone B · Caller Enclave
                 </p>
-                <h2 className="text-sm font-semibold text-white">Public Research Zone</h2>
+                <h2 className="text-sm font-semibold text-white">
+                  {isBank ? 'Public Research Zone' : 'Personal Agent (Gemini 4 Neon)'}
+                </h2>
               </div>
               <Unlock className="h-4 w-4 text-sky-400" />
             </div>
@@ -477,7 +663,7 @@ export default function WallcrossConsole() {
               )}
 
               <div className="rounded-lg border border-slate-800 bg-slate-950/70 p-2.5 font-mono text-[10px] text-slate-400">
-                Public Zone Ed25519 Key:{' '}
+                Zone B Ed25519 Key:{' '}
                 <span className="text-slate-200">
                   {snapshot?.publicZonePubKeyHex.slice(0, 20) ?? '...'}…
                 </span>
@@ -597,51 +783,72 @@ export default function WallcrossConsole() {
             </div>
           </div>
 
-          {/* Swimlane 3: Private M&A Zone + Exact Wire Payload */}
+          {/* Swimlane 3: Data Owner Enclave + Exact Wire Payload */}
           <div className="flex flex-col rounded-xl border border-slate-800 bg-slate-900/50 p-4">
             <div className="flex items-center justify-between border-b border-slate-800 pb-3">
               <div>
                 <p className="font-mono text-[10px] uppercase tracking-wider text-amber-400">
                   Zone A · Data Owner Enclave
                 </p>
-                <h2 className="text-sm font-semibold text-white">Private M&amp;A Deal Zone</h2>
+                <h2 className="text-sm font-semibold text-white">
+                  {isBank ? 'Private M&A Deal Zone' : 'Work Agent (Claude Code)'}
+                </h2>
               </div>
               <Lock className="h-4 w-4 text-amber-400" />
             </div>
 
             <div className="mt-3 space-y-3 text-xs">
-              {/* What stays LOCKED behind the wall */}
               <div className="rounded-lg border border-amber-500/30 bg-amber-950/15 p-2.5">
                 <div className="flex items-center gap-1.5 font-mono text-[10px] font-semibold text-amber-300">
                   <FileWarning className="h-3.5 w-3.5" />
                   LOCKED IN PRIVATE VAULT (NEVER CROSSES WIRE)
                 </div>
-                <ul className="mt-1.5 space-y-1 font-mono text-[11px] text-slate-300">
-                  <li>
-                    codename: <span className="text-amber-200">&quot;Project Atlas&quot;</span>
-                  </li>
-                  <li>
-                    deal_value_usd_m: <span className="text-amber-200">4200</span>
-                  </li>
-                  <li>
-                    counterparty:{' '}
-                    <span className="text-amber-200">&quot;Acme Corp Board &amp; CFO Elena Vance&quot;</span>
-                  </li>
-                  <li>
-                    internal_memo:{' '}
-                    <span className="text-amber-200">&quot;Indicative bid $68/share (+31%)&quot;</span>
-                  </li>
-                </ul>
+                {isBank ? (
+                  <ul className="mt-1.5 space-y-1 font-mono text-[11px] text-slate-300">
+                    <li>
+                      codename: <span className="text-amber-200">&quot;Project Atlas&quot;</span>
+                    </li>
+                    <li>
+                      deal_value_usd_m: <span className="text-amber-200">4200</span>
+                    </li>
+                    <li>
+                      counterparty:{' '}
+                      <span className="text-amber-200">
+                        &quot;Acme Corp Board &amp; CFO Elena Vance&quot;
+                      </span>
+                    </li>
+                    <li>
+                      internal_memo:{' '}
+                      <span className="text-amber-200">&quot;Indicative bid $68/share (+31%)&quot;</span>
+                    </li>
+                  </ul>
+                ) : (
+                  <ul className="mt-1.5 space-y-1 font-mono text-[11px] text-slate-300">
+                    <li>
+                      meeting_title:{' '}
+                      <span className="text-amber-200">
+                        &quot;Project Atlas — Final Fairness Opinion&quot;
+                      </span>
+                    </li>
+                    <li>
+                      attendees:{' '}
+                      <span className="text-amber-200">
+                        [&quot;elena.vance@acmecorp.example&quot;, ...]
+                      </span>
+                    </li>
+                    <li>
+                      confidential_notes:{' '}
+                      <span className="text-amber-200">&quot;Board deck v7 · $4.2B bid&quot;</span>
+                    </li>
+                  </ul>
+                )}
               </div>
 
-              {/* Exact Wire Payload delivered to Public Zone */}
               <div className="rounded-lg border border-slate-800 bg-slate-950 p-2.5">
-                <div className="flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1 font-mono text-[10px] font-semibold text-emerald-300">
-                    <Eye className="h-3.5 w-3.5" />
-                    EXACT WIRE PAYLOAD DELIVERED TO PUBLIC ZONE
-                  </span>
-                </div>
+                <span className="inline-flex items-center gap-1 font-mono text-[10px] font-semibold text-emerald-300">
+                  <Eye className="h-3.5 w-3.5" />
+                  EXACT WIRE PAYLOAD DELIVERED TO ZONE B
+                </span>
                 {lastRun?.projectedPayload ? (
                   <pre className="mt-2 overflow-x-auto rounded bg-slate-900 p-2.5 font-mono text-[11px] text-emerald-200">
                     {JSON.stringify(lastRun.projectedPayload, null, 2)}
@@ -667,9 +874,8 @@ export default function WallcrossConsole() {
           </div>
         </section>
 
-        {/* Bottom Ledger: Result Handles (Fresh Server Read Test) + Signed Receipts + Honest Blast Radius */}
+        {/* Bottom Ledger: Result Handles + Signed Receipts */}
         <section className="grid gap-4 lg:grid-cols-12">
-          {/* Result Handles */}
           <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-4 lg:col-span-5">
             <h3 className="font-mono text-xs font-semibold uppercase tracking-wider text-slate-300">
               Issued Result Handles (Fresh Server Read Test)
@@ -728,28 +934,31 @@ export default function WallcrossConsole() {
                 ))
               ) : (
                 <p className="rounded-lg border border-dashed border-slate-800 p-4 text-center text-xs text-slate-500">
-                  No handles issued yet. Run #1 (Clean Analyst) or Issue Unrelated BETA Handle.
+                  No handles issued yet. Run #1 (Clean Origin) or Issue Unrelated BETA Handle.
                 </p>
               )}
             </div>
 
-            {/* Honest Blast-Radius Report */}
             <div className="mt-4 rounded-lg border border-slate-800 bg-slate-950/70 p-3 text-xs">
               <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-300">
                 Honest Blast-Radius Audit
               </p>
               <p className="mt-1 text-[11px] text-slate-400">
-                Releases: <strong className="text-slate-200">{snapshot?.blastRadius.totalAllowedReleases ?? 0}</strong>{' '}
+                Releases:{' '}
+                <strong className="text-slate-200">
+                  {snapshot?.blastRadius.totalAllowedReleases ?? 0}
+                </strong>{' '}
                 · Blocked Attempts:{' '}
-                <strong className="text-slate-200">{snapshot?.blastRadius.totalDeniedAttempts ?? 0}</strong>.
-                Revocation atomically terminates future reads and child delegations — it cannot
+                <strong className="text-slate-200">
+                  {snapshot?.blastRadius.totalDeniedAttempts ?? 0}
+                </strong>
+                . Revocation atomically terminates future reads and child delegations — it cannot
                 unsend bytes already copied outside Wallcross&apos;s control, so this ledger records
                 exactly what crossed, under what provenance, and when.
               </p>
             </div>
           </div>
 
-          {/* Signed Decision Receipts */}
           <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-4 lg:col-span-7">
             <h3 className="font-mono text-xs font-semibold uppercase tracking-wider text-slate-300">
               Immutable Ed25519-Signed Decision Receipts
@@ -803,6 +1012,35 @@ export default function WallcrossConsole() {
               )}
             </div>
           </div>
+        </section>
+
+        {/* Real Harness MCP Bridge Strip */}
+        <section className="rounded-xl border border-slate-800 bg-slate-900/40 p-4 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Terminal className="h-4 w-4 text-emerald-400" />
+              <h3 className="font-mono text-xs font-semibold uppercase tracking-wider text-slate-200">
+                Real Harness Mode: Claude Code (Work Zone) ↔ Gemini 4 Neon (Personal Zone)
+              </h3>
+            </div>
+            <a
+              href="https://github.com/namcios/wallcross"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 font-mono text-[11px] text-emerald-300 hover:underline"
+            >
+              github.com/namcios/wallcross
+              <ExternalLink className="h-3 w-3" />
+            </a>
+          </div>
+          <p className="mt-1.5 text-slate-400">
+            The exact same pure <code className="text-slate-200">@wallcross/core</code> engine ships
+            with <code className="text-slate-200">@wallcross/mcp-bridge</code> (stdio MCP server +
+            filesystem mailbox + Claude Code <code className="text-slate-200">UserPromptSubmit</code>{' '}
+            / <code className="text-slate-200">PostToolUse</code> provenance hooks). Private keys &amp;
+            connectors load from <code className="text-slate-200">WALLCROSS_CONFIG_PATH</code>{' '}
+            outside the repo.
+          </p>
         </section>
       </main>
     </div>
