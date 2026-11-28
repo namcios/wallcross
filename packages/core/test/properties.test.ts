@@ -16,7 +16,7 @@ import {
 
 const NOW = 1_795_820_000_000;
 
-describe('Wallcross Core — Property-Based Security Proofs (fast-check)', () => {
+describe('Wallcross Core: Property-Based Security Proofs (fast-check)', () => {
   it('Property 1 (Non-Interference): For ANY provenance DAG containing an untrusted web ancestor, protected decide() NEVER allows release', () => {
     const fx = createDemoFixtureBundle('prop-noninterference', NOW);
     const policy = createChineseWallPolicy(true);

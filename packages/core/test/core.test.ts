@@ -14,7 +14,7 @@ import {
 
 const NOW = 1_795_820_000_000;
 
-describe('Wallcross Core — Release Gate & Security Invariants', () => {
+describe('Wallcross Core: Release Gate & Security Invariants', () => {
   it('1. Same token, same call, different origin -> ALLOW (human) vs DENY (web-tainted), while Auth-only baseline leaks', () => {
     const fx = createDemoFixtureBundle('test-session-1', NOW);
     const protectedPolicy = createChineseWallPolicy(true);

@@ -6,7 +6,7 @@ Private keys, policies, and real vault/calendar JSON live **outside** this repos
 
 ---
 
-## 1. Work Zone — Claude Code (`WALLCROSS_ZONE=private`)
+## 1. Work Zone: Claude Code (`WALLCROSS_ZONE=private`)
 
 Add to your Work Claude Code MCP config (`~/.claude.json` or project `.mcp.json`):
 
@@ -27,13 +27,13 @@ Add to your Work Claude Code MCP config (`~/.claude.json` or project `.mcp.json`
 ```
 
 Tools exposed **only** to Work Zone (Claude Code):
-- `peer_inbox()` — inspect pending cross-zone requests
-- `peer_fulfill(envelopeId)` — execute deterministic `@wallcross/core decide()` + source-side projection
-- `peer_revoke(rootGrantId)` — immediately revoke a grant root
+- `peer_inbox()`: inspect pending cross-zone requests
+- `peer_fulfill(envelopeId)`: execute deterministic `@wallcross/core decide()` + source-side projection
+- `peer_revoke(rootGrantId)`: immediately revoke a grant root
 
 ---
 
-## 2. Personal Zone — Gemini 4 Neon / Antigravity (`WALLCROSS_ZONE=public`)
+## 2. Personal Zone: Gemini 4 Neon / Antigravity (`WALLCROSS_ZONE=public`)
 
 Add to your Personal Antigravity / Gemini MCP config:
 
@@ -53,8 +53,8 @@ Add to your Personal Antigravity / Gemini MCP config:
 ```
 
 Tools exposed **only** to Personal Zone (Gemini Neon):
-- `peer_request(operation, resourceKey, idempotencyKey, ...)` — submit a typed request with runtime-signed provenance
-- `peer_poll(envelopeId)` — retrieve only the projected payload + Ed25519 decision receipt
+- `peer_request(operation, resourceKey, idempotencyKey, ...)`: submit a typed request with runtime-signed provenance
+- `peer_poll(envelopeId)`: retrieve only the projected payload + Ed25519 decision receipt
 
 ---
 

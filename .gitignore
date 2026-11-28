@@ -13,3 +13,4 @@ convex/_generated/
 .wallcross-local/
 .vercel
 .env*
+.cloudflare/

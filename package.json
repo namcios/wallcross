@@ -2,7 +2,7 @@
   "name": "wallcross",
   "private": true,
   "version": "0.1.0",
-  "description": "Wallcross — Deterministic Chinese Walls & Provenance Release Gates for AI Agents",
+  "description": "Wallcross: Deterministic Chinese Walls & Provenance Release Gates for AI Agents",
   "workspaces": [
     "packages/*",
     "apps/*"

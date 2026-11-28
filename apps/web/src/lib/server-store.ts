@@ -154,7 +154,7 @@ export interface RunScenarioOutput {
 
 export interface PublicSessionSnapshot {
   sessionId: string;
-  backendMode: 'convex_occ' | 'server_local_fallback';
+  backendMode: 'cloudflare_do_sqlite' | 'convex_occ' | 'server_local_fallback';
   privateZonePubKeyHex: string;
   publicZonePubKeyHex: string;
   grants: Array<{

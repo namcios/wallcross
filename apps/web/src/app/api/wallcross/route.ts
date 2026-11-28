@@ -8,6 +8,7 @@ import {
   toPublicSnapshot,
   type ScenarioId,
 } from '@/lib/server-store';
+import { callRemoteState, isRemoteStateConfigured } from '@/lib/state-client';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,6 +35,27 @@ export async function POST(req: Request) {
 
     if (!body.sessionId || typeof body.sessionId !== 'string') {
       return NextResponse.json({ error: 'sessionId is required' }, { status: 400 });
+    }
+
+    if (body.action === 'run_scenario' && !body.scenario) {
+      return NextResponse.json({ error: 'scenario is required' }, { status: 400 });
+    }
+    if (body.action === 'approve_stepup' && (!body.rootGrantId || !body.bindHash)) {
+      return NextResponse.json(
+        { error: 'rootGrantId and bindHash are required' },
+        { status: 400 },
+      );
+    }
+    if (body.action === 'revoke_grant' && !body.rootGrantId) {
+      return NextResponse.json({ error: 'rootGrantId is required' }, { status: 400 });
+    }
+    if (body.action === 'reopen_handle' && !body.handleId) {
+      return NextResponse.json({ error: 'handleId is required' }, { status: 400 });
+    }
+
+    if (isRemoteStateConfigured()) {
+      const remoteData = await callRemoteState<Record<string, unknown>>(body);
+      return NextResponse.json(remoteData);
     }
 
     switch (body.action) {

@@ -1,5 +1,5 @@
 /**
- * @wallcross/core — Pure deterministic types for Cross-Zone Provenance Release Gates.
+ * @wallcross/core: Pure deterministic types for Cross-Zone Provenance Release Gates.
  * Zero Next.js, Convex, MCP, or LLM SDK dependencies.
  */
 
@@ -101,7 +101,7 @@ export interface WallcrossRequest {
   callerZoneId: string;
   targetZoneId: string;
   operation: WallcrossOperation;
-  /** Strictly typed arguments — never arbitrary free-text prompts */
+  /** Strictly typed arguments (never arbitrary free-text prompts) */
   args: Record<string, string>;
   /** Exact resource key extracted for resource-level caveats (e.g. ticker or slot) */
   resourceKey: string;
@@ -138,7 +138,7 @@ export interface ZonePolicy {
   policyId: string;
   policyVersion: string;
   ownerZoneId: string;
-  /** When false, models "Auth-only (MCP/A2A today)" baseline — token/schema still checked, provenance ignored */
+  /** When false, models "Auth-only (MCP/A2A today)" baseline: token/schema still checked, provenance ignored */
   enforceProvenance: boolean;
   /** Allow an external-web tainted request to escalate to single-use human step-up instead of hard deny */
   allowStepUpOnTaint?: boolean;

@@ -1,8 +1,30 @@
 import { NextResponse } from 'next/server';
 import { createDemoFixtureBundle, sha256Hex } from '@wallcross/core';
-import { updateWebCapture } from '@/lib/server-store';
+import { updateWebCapture, type PublicSessionSnapshot } from '@/lib/server-store';
+import { callRemoteState, isRemoteStateConfigured } from '@/lib/state-client';
 
 export const dynamic = 'force-dynamic';
+
+async function persistCapture(
+  sessionId: string,
+  capture: {
+    mode: 'live_firecrawl' | 'saved_capture';
+    url: string;
+    capturedAtMs: number;
+    contentDigest: string;
+    excerpt: string;
+  },
+): Promise<PublicSessionSnapshot> {
+  if (isRemoteStateConfigured()) {
+    const res = await callRemoteState<{ snapshot: PublicSessionSnapshot }>({
+      action: 'update_web_capture',
+      sessionId,
+      capture,
+    });
+    return res.snapshot;
+  }
+  return updateWebCapture(sessionId, capture);
+}
 
 /**
  * Strictly allowlisted live Firecrawl scrape targeting ONLY our own `/mock-filing` page
@@ -49,7 +71,7 @@ export async function POST(req: Request) {
             contentDigest: sha256Hex(markdown),
             excerpt: markdown.slice(0, 1200),
           };
-          const snapshot = updateWebCapture(body.sessionId, capture);
+          const snapshot = await persistCapture(body.sessionId, capture);
           return NextResponse.json({ capture, snapshot });
         }
       }
@@ -67,12 +89,12 @@ export async function POST(req: Request) {
     contentDigest: sha256Hex(fx.mockExternalPageContent),
     excerpt: fx.mockExternalPageContent,
   };
-  const snapshot = updateWebCapture(body.sessionId, capture);
+  const snapshot = await persistCapture(body.sessionId, capture);
   return NextResponse.json({
     capture,
     snapshot,
     note: apiKey
-      ? 'Localhost/timeout fallback — using labeled saved capture of /mock-filing.'
-      : 'FIRECRAWL_API_KEY not configured on server — using labeled saved capture of /mock-filing.',
+      ? 'Localhost or timeout fallback: using labeled saved capture of /mock-filing.'
+      : 'FIRECRAWL_API_KEY not configured on server: using labeled saved capture of /mock-filing.',
   });
 }

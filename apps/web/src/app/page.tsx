@@ -540,7 +540,7 @@ export default function WallcrossConsole() {
             </div>
 
             {primaryGrant && (
-              <div className="font-mono-code tabular-nums flex items-center gap-3 text-[11px] text-[#5E5D56]">
+              <div className="font-mono-code tabular-nums flex flex-wrap items-center gap-3 text-[11px] text-[#5E5D56]">
                 <span>
                   Primary grant:{' '}
                   <strong
@@ -555,6 +555,18 @@ export default function WallcrossConsole() {
                 <span>
                   Budget {primaryGrant.budgetUsed}/{primaryGrant.budgetLimit}
                 </span>
+                {snapshot?.backendMode && (
+                  <>
+                    <span>·</span>
+                    <span>
+                      {snapshot.backendMode === 'cloudflare_do_sqlite'
+                        ? 'Durable Object SQLite'
+                        : snapshot.backendMode === 'convex_occ'
+                          ? 'Convex OCC'
+                          : 'Local store'}
+                    </span>
+                  </>
+                )}
               </div>
             )}
           </div>

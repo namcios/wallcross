@@ -75,7 +75,7 @@ const server = new McpServer({
 });
 
 if (zoneRole === 'public') {
-  // Caller Zone (Personal / Public Research — e.g. Gemini 4 Neon / Antigravity)
+  // Caller Zone (Personal / Public Research, e.g. Gemini 4 Neon / Antigravity)
   server.tool(
     'peer_request',
     'Submit a typed, provenance-attested cross-zone request to the owning zone mailbox.',
@@ -204,7 +204,7 @@ if (zoneRole === 'public') {
     },
   );
 } else {
-  // Owning Zone (Work / Private M&A — e.g. Claude Code)
+  // Owning Zone (Work / Private M&A, e.g. Claude Code)
   server.tool(
     'peer_inbox',
     'List pending cross-zone envelopes awaiting deterministic release-gate evaluation.',

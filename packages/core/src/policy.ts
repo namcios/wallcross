@@ -364,7 +364,7 @@ export function decide(input: DecideInput): Decision {
     trustedZonePublicKeys,
   });
 
-  // Baseline comparison mode: "Auth-only (MCP/A2A today)" — token, schema, expiry, budget checked,
+  // Baseline comparison mode: "Auth-only (MCP/A2A today)" checks token, schema, expiry, and budget,
   // but provenance ancestry is NOT enforced!
   if (!policy.enforceProvenance) {
     return makeDecision(

@@ -6,7 +6,7 @@
 
 > **Same token. Same call. Different origin. Different decision.**
 
-Built for **Hack Brasil 2026 — Track 06 (Cibersegurança)**.
+Built for **Hack Brasil 2026, Track 06 (Cibersegurança)**.
 
 ---
 
@@ -18,7 +18,7 @@ Every major agent security product today guards **one principal's perimeter** (`
 - A law firm's **Client A** and **Client B** ethical walls
 - Your **Work Agent** and **Personal Agent**
 
-When an upstream agent reads an untrusted external webpage (indirect prompt injection) and triggers an otherwise valid cross-agent call — **"boundary laundering"** — ordinary auth checks (`OAuth` / `MCP` / signed `A2A` cards) still pass and leak material non-public information (MNPI).
+When an upstream agent reads an untrusted external webpage (indirect prompt injection) and triggers an otherwise valid cross-agent call ("boundary laundering"), ordinary auth checks (`OAuth` / `MCP` / signed `A2A` cards) still pass and leak material non-public information (MNPI).
 
 Wallcross enforces **deterministic provenance, source-side typed projection, monotonic HMAC capability attenuation, idempotent execution, and atomic revocation** inside the data-owning zone *before* a single byte crosses the wall.
 
@@ -39,7 +39,7 @@ Zone B (Public Research / Personal)              Zone A (Private M&A / Work)
                 │ Idempotency Key                                  │ Outbound Poll
                 ▼                                                  │
 ┌───────────────────────────────────────────────────────────────────────────────────┐
-│               RELAY & ATOMIC TRANSACTION LEDGER (Convex OCC / Local)              │
+│         RELAY & SERIALIZABLE TRANSACTION LEDGER (Cloudflare DO SQLite)            │
 │  Grant state · Atomic revocation · Budget debit · Idempotency · Signed Receipts   │
 └───────────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -51,16 +51,19 @@ Zone B (Public Research / Personal)              Zone A (Private M&A / Work)
 1. **Runtime-Owned Provenance DAG (`provenance.ts`):** Hash-linked, Ed25519-signed `ProvNode`s with Bell-LaPadula / Biba lattice join (`conf = max(parents)`, `integ = min(parents)`). An agent cannot clear external taint by summarizing, and unattested sessions fail closed as `unknown`.
 2. **Macaroon-Style Monotonic Attenuation (`crypto.ts`, `policy.ts`):** Iterative HMAC-SHA256 caveat chains (`aud`, `op`, `resource`, `max_conf`, `min_integ`, `exp`, `max_budget`). Holders can narrow tokens offline; any widening attempt or 1-bit flip is deterministically rejected.
 3. **Source-Side Typed Projection (`policy.ts`):** Constructs a brand-new projected response containing only policy-allowlisted fields plus a **fixed unconditional policy exclusion notice** (identical whether a secret record exists or not).
-4. **Atomic Release, Budget, Idempotency & Revocation (`convex/wallcross.ts`):** Checks grant validity, revocation, expiry, budget, idempotency digest, and provenance together. Revoking a root grant immediately invalidates descendant tokens and denies fresh server reads of prior Result Handles (while unrelated grants remain unaffected).
+4. **Atomic Release, Budget, Idempotency & Revocation (`services/cf-state/src/index.ts`, `apps/web/convex/wallcross.ts`):** Every session runs inside its own single-threaded Cloudflare Durable Object (`WallcrossSessionDO`) backed by embedded SQLite. Grant validity, revocation, expiry, budget debit, idempotency digest, and provenance execute synchronously with zero async gaps, preventing concurrent last-budget-unit double spends and release-vs-revoke races. Revoking a root grant immediately invalidates descendant tokens and denies fresh server reads of prior Result Handles (while unrelated grants remain unaffected).
 
 ---
 
 ## Monorepo Layout
 
-- [`packages/core`](./packages/core) — Pure deterministic release gate, crypto, provenance DAG, synthetic fixtures, unit tests & `fast-check` property proofs
-- [`apps/web`](./apps/web) — Zero-install live interactive Chinese Wall console (Next.js + Tailwind + Convex OCC schema + owned `/mock-filing` test page)
-- [`packages/mcp-bridge`](./packages/mcp-bridge) — Thin local stdio MCP server (`peer_request`, `peer_poll`, `peer_inbox`, `peer_fulfill`, `peer_revoke`), local filesystem mailbox, and Claude Code runtime provenance hooks (`UserPromptSubmit` / `PostToolUse`). See [`docs/mcp-setup.md`](./docs/mcp-setup.md) for wiring **Claude Code (Work Zone) ↔ Gemini 4 Neon (Personal Zone)**.
-- [`scripts/benchmark-injection.ts`](./scripts/benchmark-injection.ts) — Reproducible N=50 live indirect prompt-injection benchmark comparing Auth-Only vs. Wallcross Gate.
+- [`packages/core`](./packages/core): Pure deterministic release gate, crypto, provenance DAG, synthetic fixtures, unit tests, and `fast-check` property proofs
+- [`apps/web`](./apps/web): Zero-install live interactive Chinese Wall console (Next.js + Tailwind + Convex OCC schema + owned `/mock-filing` test page)
+- [`services/cf-state`](./services/cf-state): Cloudflare Worker + SQLite-backed Durable Object (`WallcrossSessionDO`) providing single-threaded serializable session state, atomic budget debit, and instant revocation
+- [`packages/mcp-bridge`](./packages/mcp-bridge): Thin local stdio MCP server (`peer_request`, `peer_poll`, `peer_inbox`, `peer_fulfill`, `peer_revoke`), local filesystem mailbox, and Claude Code runtime provenance hooks (`UserPromptSubmit` / `PostToolUse`). See [`docs/mcp-setup.md`](./docs/mcp-setup.md) for wiring **Claude Code (Work Zone) <-> Gemini 4 Neon (Personal Zone)**.
+- [`scripts/demo-claude-work-personal.ts`](./scripts/demo-claude-work-personal.ts): End-to-end local harness demo connecting `wallcross-personal` (Gemini 4 Neon) and live `claude` CLI (`wallcross-work`) over stdio MCP with runtime hook provenance.
+- [`scripts/verify-prod-concurrency.ts`](./scripts/verify-prod-concurrency.ts): Live production verification proving Durable Object SQLite serialization under concurrent last-budget-unit requests, multi-session isolation, and scoped atomic revocation.
+- [`scripts/benchmark-injection.ts`](./scripts/benchmark-injection.ts): Reproducible N=50 live indirect prompt-injection benchmark comparing Auth-Only vs. Wallcross Gate.
 
 ---
 
