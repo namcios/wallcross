@@ -1,0 +1,87 @@
+# Wallcross
+
+[![CI](https://github.com/namcios/wallcross/actions/workflows/ci.yml/badge.svg)](https://github.com/namcios/wallcross/actions/workflows/ci.yml)
+
+**Deterministic Chinese Walls & Provenance Release Gates for AI Agents.**
+
+> **Same token. Same call. Different origin. Different decision.**
+
+Built for **Hack Brasil 2026 — Track 06 (Cibersegurança)**.
+
+---
+
+## Why Wallcross Exists
+
+Every major agent security product today guards **one principal's perimeter** (`agent → tool`, `agent → credential`, or `identity → app`). None enforces **what data crosses between two segregated trust zones** once a cross-agent call is authorized:
+
+- A bank's **Private M&A Deal Zone** and **Public Research Zone** (FINRA / CVM / BACEN information barriers)
+- A law firm's **Client A** and **Client B** ethical walls
+- Your **Work Agent** and **Personal Agent**
+
+When an upstream agent reads an untrusted external webpage (indirect prompt injection) and triggers an otherwise valid cross-agent call — **"boundary laundering"** — ordinary auth checks (`OAuth` / `MCP` / signed `A2A` cards) still pass and leak material non-public information (MNPI).
+
+Wallcross enforces **deterministic provenance, source-side typed projection, monotonic HMAC capability attenuation, idempotent execution, and atomic revocation** inside the data-owning zone *before* a single byte crosses the wall.
+
+---
+
+## Architecture
+
+```
+Zone B (Public Research / Personal)              Zone A (Private M&A / Work)
+┌──────────────────────────────────┐             ┌──────────────────────────────────┐
+│ • Ed25519 zone runtime key       │             │ • Ed25519 zone runtime key       │
+│ • Runtime-owned Provenance DAG   │             │ • Confidential vault (NEVER      │
+│   (stamps human vs web nodes)    │             │   enters receiving model or UI)  │
+│ • Holds attenuated HMAC grant    │             │ • Pure decide() Release Gate     │
+└───────────────┬──────────────────┘             │ • Source-Side Typed Projector    │
+                │ Signed Request +               └─────────────────▲────────────────┘
+                │ Provenance DAG +                                 │
+                │ Idempotency Key                                  │ Outbound Poll
+                ▼                                                  │
+┌───────────────────────────────────────────────────────────────────────────────────┐
+│               RELAY & ATOMIC TRANSACTION LEDGER (Convex OCC / Local)              │
+│  Grant state · Atomic revocation · Budget debit · Idempotency · Signed Receipts   │
+└───────────────────────────────────────────────────────────────────────────────────┘
+```
+
+### Core Security Invariants (`packages/core`)
+
+`packages/core` is **100% pure TypeScript** (zero Next.js, Convex, MCP, or LLM SDK imports) and uses `@noble/hashes` + `@noble/curves`:
+
+1. **Runtime-Owned Provenance DAG (`provenance.ts`):** Hash-linked, Ed25519-signed `ProvNode`s with Bell-LaPadula / Biba lattice join (`conf = max(parents)`, `integ = min(parents)`). An agent cannot clear external taint by summarizing, and unattested sessions fail closed as `unknown`.
+2. **Macaroon-Style Monotonic Attenuation (`crypto.ts`, `policy.ts`):** Iterative HMAC-SHA256 caveat chains (`aud`, `op`, `resource`, `max_conf`, `min_integ`, `exp`, `max_budget`). Holders can narrow tokens offline; any widening attempt or 1-bit flip is deterministically rejected.
+3. **Source-Side Typed Projection (`policy.ts`):** Constructs a brand-new projected response containing only policy-allowlisted fields plus a **fixed unconditional policy exclusion notice** (identical whether a secret record exists or not).
+4. **Atomic Release, Budget, Idempotency & Revocation (`convex/wallcross.ts`):** Checks grant validity, revocation, expiry, budget, idempotency digest, and provenance together. Revoking a root grant immediately invalidates descendant tokens and denies fresh server reads of prior Result Handles (while unrelated grants remain unaffected).
+
+---
+
+## Monorepo Layout
+
+- [`packages/core`](./packages/core) — Pure deterministic release gate, crypto, provenance DAG, synthetic fixtures, unit tests & `fast-check` property proofs
+- [`apps/web`](./apps/web) — Zero-install live interactive Chinese Wall console (Next.js + Tailwind + Convex OCC schema + owned `/mock-filing` test page)
+- [`packages/mcp-bridge`](./packages/mcp-bridge) — Thin local stdio MCP server (`peer_request`, `peer_poll`, `peer_inbox`, `peer_fulfill`) + local filesystem mailbox & JSONL receipt ledger for real Claude Code ↔ Codex cross-zone exchange
+
+---
+
+## Running Locally & Verifying Tests
+
+```bash
+npm install
+npm test          # Runs unit tests + fast-check cryptographic property tests
+npm run typecheck
+npm run dev:web
+```
+
+### Verified Property Proofs (`packages/core/test/properties.test.ts`)
+- **Non-Interference:** For *any* provenance DAG containing an untrusted web ancestor across arbitrary summary/peer hops, `decide()` **never** allows automatic release.
+- **Monotonic Attenuation:** Any caveat widening is rejected, and *any* 1-nibble flip in the 64-char MAC fails verification.
+
+---
+
+## Honest Threat Model & Limitations
+
+We explicitly state what Wallcross **does** and **does not** claim:
+- **Revocation cannot unsend bytes:** Revoking a grant atomically kills child delegations and blocks fresh server reads of Result Handles; bytes already copied to a remote screen or transcript remain outside its reach, so Wallcross emits an immutable blast-radius audit ledger of what crossed, to whom, and when.
+- **Side-channels:** Fixed policy exclusion notices avoid conditional field-name leakage, but response timing and absence/size side-channels are out of scope for v0.
+- **Same-OS-user local harnesses:** If two local CLI agents run as the same OS user with unrestricted shell access, shell commands bypass MCP; production segregation runs the owning zone's resolver inside an isolated container/enclave or corporate backend.
+- **Hosted demo topology:** For zero-install judge testing, the hosted web demo runs both zones in one deployment with distinct Ed25519 keypairs and isolated logical stores; each visitor receives an isolated anonymous session.

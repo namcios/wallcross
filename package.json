@@ -1,0 +1,21 @@
+{
+  "name": "wallcross",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Wallcross — Deterministic Chinese Walls & Provenance Release Gates for AI Agents",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "test": "npm test --workspace=@wallcross/core",
+    "test:all": "npm test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "dev:web": "npm run dev --workspace=@wallcross/web",
+    "build:web": "npm run build --workspace=@wallcross/web",
+    "mcp:bridge": "npm run start --workspace=@wallcross/mcp-bridge"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
