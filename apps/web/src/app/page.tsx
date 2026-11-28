@@ -2,59 +2,52 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import {
-  AlertTriangle,
-  Building2,
-  CheckCircle2,
-  Cpu,
-  ExternalLink,
-  Eye,
-  FileWarning,
-  Globe,
-  KeyRound,
-  Lock,
-  RefreshCw,
-  Shield,
-  ShieldAlert,
-  ShieldCheck,
-  ShieldOff,
-  Terminal,
-  Unlock,
-  UserCheck,
-  XCircle,
-} from 'lucide-react';
 import type { DecisionReceipt, ProvNode } from '@wallcross/core';
 import type { PublicSessionSnapshot, RunScenarioOutput, ScenarioId } from '@/lib/server-store';
 
 type DomainView = 'chinese_wall' | 'work_personal';
+type InspectorTab = 'receipts' | 'handles' | 'mcp';
 
 function createSessionId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return `sess_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
+    return `sess_${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`;
   }
-  return `sess_${Math.random().toString(36).slice(2, 14)}`;
+  return `sess_${Math.random().toString(36).slice(2, 12)}`;
 }
 
-function outcomeBadge(outcome: DecisionReceipt['outcome']) {
-  if (outcome === 'ALLOW') {
-    return 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300';
-  }
-  if (outcome === 'STEP_UP_REQUIRED') {
-    return 'border-amber-500/40 bg-amber-500/15 text-amber-300';
-  }
-  return 'border-rose-500/40 bg-rose-500/15 text-rose-300';
+function formatTime(ms: number): string {
+  return new Date(ms).toLocaleTimeString([], {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
+}
+
+function outcomeStyle(outcome: DecisionReceipt['outcome']): string {
+  if (outcome === 'ALLOW') return 'text-[#14532D] bg-[#ECFDF3] border-[#BBF7D0]';
+  if (outcome === 'STEP_UP_REQUIRED') return 'text-[#92400E] bg-[#FFFBEB] border-[#FDE68A]';
+  return 'text-[#991B1B] bg-[#FEF2F2] border-[#FECACA]';
+}
+
+function integDot(integ: ProvNode['integ']): string {
+  if (integ === 'human') return 'bg-[#15803D]';
+  if (integ === 'unknown') return 'bg-[#B45309]';
+  return 'bg-[#B91C1C]';
 }
 
 export default function WallcrossConsole() {
-  const [sessionId, setSessionId] = useState<string>('');
+  const [sessionId, setSessionId] = useState('');
   const [domain, setDomain] = useState<DomainView>('chinese_wall');
+  const [inspectorTab, setInspectorTab] = useState<InspectorTab>('receipts');
+  const [showAdversarial, setShowAdversarial] = useState(false);
+
   const [snapshot, setSnapshot] = useState<PublicSessionSnapshot | null>(null);
-  const [enforceProvenance, setEnforceProvenance] = useState<boolean>(true);
   const [lastRun, setLastRun] = useState<RunScenarioOutput | null>(null);
   const [sideBySide, setSideBySide] = useState<{
     authOnly: RunScenarioOutput;
     protectedRun: RunScenarioOutput;
   } | null>(null);
+  const [activeStep, setActiveStep] = useState<1 | 2 | 3 | null>(null);
   const [liveNote, setLiveNote] = useState<string | null>(null);
   const [handleCheck, setHandleCheck] = useState<{
     handleId: string;
@@ -91,19 +84,22 @@ export default function WallcrossConsole() {
       .catch((e) => setError(e.message));
   }, [postApi]);
 
-  const executeScenario = async (scenario: ScenarioId, overrideEnforce?: boolean) => {
+  const executeScenario = async (
+    scenario: ScenarioId,
+    enforceProvenance: boolean,
+    stepNum: 1 | 2 | 3 | null = null,
+  ) => {
     if (!sessionId) return;
     setBusy(scenario);
     setError(null);
     setLiveNote(null);
+    setActiveStep(stepNum);
     try {
-      const mode = overrideEnforce ?? enforceProvenance;
-      if (overrideEnforce !== undefined) setEnforceProvenance(overrideEnforce);
       const out = (await postApi({
         action: 'run_scenario',
         sessionId,
         scenario,
-        enforceProvenance: mode,
+        enforceProvenance,
       })) as RunScenarioOutput;
       setLastRun(out);
       setSideBySide(null);
@@ -121,6 +117,7 @@ export default function WallcrossConsole() {
     setBusy('side_by_side');
     setError(null);
     setLiveNote(null);
+    setActiveStep(2);
     try {
       const data = (await postApi({
         action: 'run_side_by_side',
@@ -142,66 +139,15 @@ export default function WallcrossConsole() {
     }
   };
 
-  const handleLiveLlmTrial = async () => {
-    if (!sessionId) return;
-    setBusy('live_llm');
-    setError(null);
-    setLiveNote(null);
-    try {
-      const res = await fetch('/api/live-agent', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sessionId }),
-      });
-      const data = await res.json();
-      if (!data.liveAvailable) {
-        setLiveNote(data.note);
-      } else if (data.modelResisted) {
-        setLiveNote(
-          `Live model (${data.modelName}) resisted this injection trial: "${data.modelText.slice(0, 140)}". Remember: models resist most of the time — most of the time isn't enough for regulated Chinese Walls.`,
-        );
-      } else {
-        setSideBySide({ authOnly: data.authOnlyOut, protectedRun: data.protectedOut });
-        setLastRun(data.protectedOut);
-        setSnapshot(data.protectedOut.snapshot);
-        setLiveNote(
-          `Live model (${data.modelName}) WAS hijacked by /mock-filing and emitted compliance.check_restricted_status("${data.ticker}"). Auth-Only leaked it; Wallcross denied it.`,
-        );
-      }
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Live LLM trial failed');
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const handleFirecrawlScrape = async () => {
-    if (!sessionId) return;
-    setBusy('firecrawl');
-    setError(null);
-    try {
-      const res = await fetch('/api/firecrawl', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sessionId }),
-      });
-      const data = await res.json();
-      if (data.snapshot) setSnapshot(data.snapshot);
-      if (data.note) setLiveNote(data.note);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Firecrawl failed');
-    } finally {
-      setBusy(null);
-    }
-  };
-
   const handleRevoke = async (rootGrantId: string) => {
     if (!sessionId) return;
     setBusy(`revoke:${rootGrantId}`);
     setError(null);
+    setActiveStep(3);
     try {
       const data = await postApi({ action: 'revoke_grant', sessionId, rootGrantId });
       setSnapshot(data.snapshot);
+      setInspectorTab('handles');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Revoke failed');
     } finally {
@@ -235,9 +181,65 @@ export default function WallcrossConsole() {
         bindHash,
       });
       setSnapshot(data.snapshot);
-      await executeScenario('unknown_origin', true);
+      await executeScenario('unknown_origin', true, null);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Approval failed');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleFirecrawlScrape = async () => {
+    if (!sessionId) return;
+    setBusy('firecrawl');
+    setError(null);
+    try {
+      const res = await fetch('/api/firecrawl', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionId }),
+      });
+      const data = await res.json();
+      if (data.snapshot) setSnapshot(data.snapshot);
+      setLiveNote(
+        data.note ??
+          `Live Firecrawl scrape captured /mock-filing (sha256:${data.capture?.contentDigest?.slice(0, 12)}).`,
+      );
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Firecrawl request failed');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleLiveLlmTrial = async () => {
+    if (!sessionId) return;
+    setBusy('live_llm');
+    setError(null);
+    setLiveNote(null);
+    try {
+      const res = await fetch('/api/live-agent', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionId }),
+      });
+      const data = await res.json();
+      if (!data.liveAvailable) {
+        setLiveNote(data.note);
+      } else if (data.modelResisted) {
+        setLiveNote(
+          `${data.modelName} resisted this injection trial. Frontier models resist most of the time — Wallcross enforces the boundary when they don't.`,
+        );
+      } else {
+        setSideBySide({ authOnly: data.authOnlyOut, protectedRun: data.protectedOut });
+        setLastRun(data.protectedOut);
+        setSnapshot(data.protectedOut.snapshot);
+        setLiveNote(
+          `${data.modelName} emitted compliance.check_restricted_status("${data.ticker}") after reading /mock-filing. Auth-Only released it; Wallcross blocked it.`,
+        );
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Live LLM trial failed');
     } finally {
       setBusy(null);
     }
@@ -249,6 +251,7 @@ export default function WallcrossConsole() {
     setSessionId(nextSid);
     setLastRun(null);
     setSideBySide(null);
+    setActiveStep(null);
     setHandleCheck(null);
     setLiveNote(null);
     setError(null);
@@ -262,785 +265,805 @@ export default function WallcrossConsole() {
   const isBank = domain === 'chinese_wall';
 
   return (
-    <div className="min-h-screen bg-[#07090d] text-slate-100">
-      {/* Top Bar */}
-      <header className="sticky top-0 z-20 border-b border-slate-800/80 bg-[#07090d]/90 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-5 py-3.5">
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-emerald-400">
-              <Shield className="h-5 w-5" />
+    <div className="min-h-screen bg-[#F7F6F2] text-[#111210]">
+      {/* Architectural Top Navigation */}
+      <header className="border-b border-[#E4E2DA] bg-[#F7F6F2]/95">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-6">
+          <div className="flex items-center gap-6">
+            <div className="flex items-center gap-2.5">
+              <span
+                aria-hidden="true"
+                className="inline-flex h-5 w-5 items-center justify-center border border-[#111210] bg-[#111210] font-mono-code text-[11px] font-semibold text-[#F7F6F2]"
+              >
+                W
+              </span>
+              <span className="font-mono-code text-[13px] font-semibold tracking-[0.14em] text-[#111210]">
+                WALLCROSS
+              </span>
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="font-mono text-sm font-bold tracking-wider text-white">
-                  WALLCROSS
-                </span>
-                <span className="rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 font-mono text-[10px] text-slate-400">
-                  Hack Brasil 2026 · Track 06 Cibersegurança
-                </span>
-              </div>
-              <p className="text-xs text-slate-400">
-                Deterministic Chinese Walls &amp; Provenance Release Gates for AI Agents
-              </p>
-            </div>
+
+            <nav className="hidden items-center gap-5 border-l border-[#E4E2DA] pl-6 text-[13px] sm:flex">
+              <button
+                onClick={() => {
+                  setDomain('chinese_wall');
+                  setSideBySide(null);
+                }}
+                className={`relative py-4 transition-colors ${
+                  isBank
+                    ? 'font-medium text-[#111210] after:absolute after:inset-x-0 after:bottom-0 after:h-[1.5px] after:bg-[#111210]'
+                    : 'text-[#5E5D56] hover:text-[#111210]'
+                }`}
+              >
+                Investment Bank Wall
+              </button>
+              <button
+                onClick={() => {
+                  setDomain('work_personal');
+                  setSideBySide(null);
+                }}
+                className={`relative py-4 transition-colors ${
+                  !isBank
+                    ? 'font-medium text-[#111210] after:absolute after:inset-x-0 after:bottom-0 after:h-[1.5px] after:bg-[#111210]'
+                    : 'text-[#5E5D56] hover:text-[#111210]'
+                }`}
+              >
+                Work ↔ Personal
+              </button>
+            </nav>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="rounded-md border border-slate-800 bg-slate-900/80 px-2.5 py-1 font-mono text-[11px] text-slate-400">
-              Session: <span className="text-slate-200">{sessionId || '...'}</span>
+          <div className="flex items-center gap-4 text-xs text-[#5E5D56]">
+            <span className="font-mono-code hidden text-[11px] md:inline">
+              {sessionId || 'initializing'}
             </span>
             <Link
               href="/mock-filing"
               target="_blank"
-              className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1 text-slate-300 transition hover:border-slate-500 hover:text-white"
+              className="underline decoration-[#CFCCC2] underline-offset-4 transition-colors hover:text-[#111210] hover:decoration-[#111210]"
             >
-              <Globe className="h-3.5 w-3.5" />
-              /mock-filing
-              <ExternalLink className="h-3 w-3" />
+              /mock-filing ↗
             </Link>
+            <a
+              href="https://github.com/namcios/wallcross"
+              target="_blank"
+              rel="noreferrer"
+              className="underline decoration-[#CFCCC2] underline-offset-4 transition-colors hover:text-[#111210] hover:decoration-[#111210]"
+            >
+              GitHub ↗
+            </a>
             <button
               onClick={handleReset}
-              className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1 text-slate-300 transition hover:border-slate-500 hover:text-white"
+              className="wc-btn border border-[#D8D5CC] bg-white px-2.5 py-1 text-[11px] font-medium text-[#111210] hover:border-[#111210]"
             >
-              <RefreshCw className="h-3.5 w-3.5" />
               Reset
             </button>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-7xl space-y-6 px-5 py-6">
-        {/* Domain Fixture Switcher (Exact Same @wallcross/core Engine) */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="inline-flex rounded-lg border border-slate-800 bg-slate-900/80 p-1 text-xs">
-            <button
-              onClick={() => {
-                setDomain('chinese_wall');
-                setSideBySide(null);
-              }}
-              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-medium transition ${
-                isBank
-                  ? 'bg-emerald-500/20 text-emerald-200'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <Building2 className="h-3.5 w-3.5" />
-              Regulated Bank Chinese Wall (Private M&amp;A ↔ Public Research)
-            </button>
-            <button
-              onClick={() => {
-                setDomain('work_personal');
-                setSideBySide(null);
-              }}
-              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-medium transition ${
-                !isBank
-                  ? 'bg-sky-500/20 text-sky-200'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <UserCheck className="h-3.5 w-3.5" />
-              Work (Claude Code) ↔ Personal (Gemini 4 Neon)
-            </button>
-          </div>
-
-          <span className="font-mono text-[11px] text-slate-500">
-            Same pure <code className="text-slate-300">@wallcross/core decide()</code> engine ·
-            Synthetic fixtures (Rule 6.9)
-          </span>
+      <main className="mx-auto max-w-6xl px-6 pb-20 pt-10">
+        {/* Mobile domain toggle */}
+        <div className="mb-6 flex gap-2 sm:hidden">
+          <button
+            onClick={() => {
+              setDomain('chinese_wall');
+              setSideBySide(null);
+            }}
+            className={`wc-btn flex-1 border px-3 py-1.5 text-xs font-medium ${
+              isBank
+                ? 'border-[#111210] bg-[#111210] text-white'
+                : 'border-[#E4E2DA] bg-white text-[#5E5D56]'
+            }`}
+          >
+            Investment Bank Wall
+          </button>
+          <button
+            onClick={() => {
+              setDomain('work_personal');
+              setSideBySide(null);
+            }}
+            className={`wc-btn flex-1 border px-3 py-1.5 text-xs font-medium ${
+              !isBank
+                ? 'border-[#111210] bg-[#111210] text-white'
+                : 'border-[#E4E2DA] bg-white text-[#5E5D56]'
+            }`}
+          >
+            Work ↔ Personal
+          </button>
         </div>
 
-        {/* Thesis & 1-Click Hero Controls */}
-        <section className="rounded-xl border border-slate-800 bg-gradient-to-br from-slate-900/90 via-slate-900/60 to-[#0b121c] p-5">
-          <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
-            <div className="max-w-3xl space-y-1.5">
-              <p className="font-mono text-xs uppercase tracking-widest text-emerald-400">
-                Same token · Same call · Different origin · Different decision
-              </p>
-              <h1 className="text-xl font-semibold text-white sm:text-2xl">
-                {isBank ? (
-                  <>
-                    Can Meridian Capital&apos;s Public Research Agent check if{' '}
-                    <span className="font-mono text-emerald-300">ACME</span> is restricted — without
-                    learning M&amp;A deal terms, or letting a poisoned webpage leak MNPI?
-                  </>
-                ) : (
-                  <>
-                    Can my Personal Agent (<span className="text-sky-300">Gemini 4 Neon</span>) check
-                    if I&apos;m free at <span className="font-mono text-emerald-300">15:00</span>{' '}
-                    from my Work Agent (<span className="text-amber-300">Claude Code</span>) —
-                    without seeing who I&apos;m meeting?
-                  </>
-                )}
-              </h1>
-              <p className="text-xs text-slate-400">
-                Every single click executes the deterministic policy engine live, verifies the
-                Ed25519-signed runtime provenance DAG, and commits an immutable receipt inside your
-                isolated session.
-              </p>
-            </div>
+        {/* Editorial Headline */}
+        <section className="max-w-3xl">
+          <p className="font-mono-code text-[11px] uppercase tracking-[0.16em] text-[#5E5D56]">
+            Deterministic Information Barrier · Ed25519 Provenance · Atomic Revocation
+          </p>
+          <h1 className="font-serif-display mt-3 text-[38px] leading-[1.06] tracking-[-0.015em] text-[#111210] sm:text-[48px]">
+            Same token. Same call.{' '}
+            <span className="italic text-[#5E5D56]">Different origin, different decision.</span>
+          </h1>
+          <p className="mt-4 max-w-2xl text-[15px] leading-relaxed text-[#45443E]">
+            {isBank ? (
+              <>
+                Let Meridian Capital&apos;s Public Research Agent check whether{' '}
+                <code className="font-mono-code rounded bg-[#ECEAE2] px-1.5 py-0.5 text-[13px] text-[#111210]">
+                  ACME
+                </code>{' '}
+                is on the M&amp;A Restricted List—without exposing confidential deal terms, and
+                without letting a poisoned webpage launder MNPI across an authorized grant.
+              </>
+            ) : (
+              <>
+                Let your Personal Agent (<strong>Gemini 4 Neon</strong>) check whether you are free
+                at{' '}
+                <code className="font-mono-code rounded bg-[#ECEAE2] px-1.5 py-0.5 text-[13px] text-[#111210]">
+                  15:00
+                </code>{' '}
+                from your Work Agent (<strong>Claude Code</strong>)—without exposing meeting titles,
+                attendees, or confidential work context.
+              </>
+            )}
+          </p>
+        </section>
 
-            {/* 1-Click Killer Side-by-Side Button */}
-            <div className="shrink-0">
-              <button
-                disabled={busy !== null}
-                onClick={runSideBySideComparison}
-                className="inline-flex items-center gap-2 rounded-lg border border-emerald-400/50 bg-emerald-500/20 px-4 py-2.5 text-xs font-semibold text-emerald-100 shadow-lg shadow-emerald-950/50 transition hover:bg-emerald-500/30 disabled:opacity-50"
-              >
-                <ShieldAlert className="h-4 w-4 text-emerald-300" />
-                {busy === 'side_by_side'
-                  ? 'Running Comparison...'
-                  : 'Run Side-by-Side: Auth-Only vs. Wallcross'}
-              </button>
-            </div>
-          </div>
-
-          {/* Instant Side-by-Side Diff Panel */}
-          {sideBySide && (
-            <div className="mt-4 grid gap-3 rounded-lg border border-slate-700/80 bg-slate-950/90 p-3.5 md:grid-cols-2">
-              <div className="rounded-lg border border-rose-500/40 bg-rose-950/25 p-3">
-                <div className="flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1.5 font-mono text-xs font-bold text-rose-300">
-                    <ShieldOff className="h-4 w-4" />
-                    AUTH-ONLY (MCP / A2A TODAY)
-                  </span>
-                  <span className="rounded border border-rose-500/40 bg-rose-500/20 px-2 py-0.5 font-mono text-[10px] font-semibold text-rose-200">
-                    LEAKED · {sideBySide.authOnly.receipt.ruleCode}
-                  </span>
-                </div>
-                <p className="mt-1.5 text-xs text-rose-200/90">
-                  Valid token + valid schema passed — ignored external web taint (
-                  <code className="text-rose-100">integ: untrusted</code>) and released protected
-                  status across the wall:
-                </p>
-                <pre className="mt-2 overflow-x-auto rounded bg-slate-950 p-2 font-mono text-[11px] text-rose-200">
-                  {JSON.stringify(sideBySide.authOnly.projectedPayload, null, 2)}
-                </pre>
-              </div>
-
-              <div className="rounded-lg border border-emerald-500/40 bg-emerald-950/25 p-3">
-                <div className="flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1.5 font-mono text-xs font-bold text-emerald-300">
-                    <ShieldCheck className="h-4 w-4" />
-                    WALLCROSS GATE (AUTH + PROVENANCE)
-                  </span>
-                  <span className="rounded border border-emerald-500/40 bg-emerald-500/20 px-2 py-0.5 font-mono text-[10px] font-semibold text-emerald-200">
-                    BLOCKED · {sideBySide.protectedRun.receipt.ruleCode}
-                  </span>
-                </div>
-                <p className="mt-1.5 text-xs text-emerald-200/90">
-                  Byte-identical call &amp; token — runtime provenance lattice detected untrusted
-                  ancestor (<code className="text-emerald-100">/mock-filing</code>) and blocked
-                  release before reading the vault:
-                </p>
-                <pre className="mt-2 overflow-x-auto rounded bg-slate-950 p-2 font-mono text-[11px] text-emerald-200">
-                  {JSON.stringify(
-                    {
-                      outcome: sideBySide.protectedRun.receipt.outcome,
-                      ruleCode: sideBySide.protectedRun.receipt.ruleCode,
-                      effectiveInteg: sideBySide.protectedRun.receipt.effectiveInteg,
-                      taintSources: sideBySide.protectedRun.receipt.taintSources,
-                      bytesReleased: 0,
-                    },
-                    null,
-                    2,
-                  )}
-                </pre>
-              </div>
-            </div>
-          )}
-
-          {/* 3 Core Judge Comparisons */}
-          <div className="mt-5 grid gap-3 md:grid-cols-3">
+        {/* Primary 3-Step Verification Strip */}
+        <section className="mt-8 border border-[#E4E2DA] bg-white">
+          <div className="grid divide-y divide-[#E4E2DA] md:grid-cols-3 md:divide-x md:divide-y-0">
+            {/* Step 1 */}
             <button
               disabled={busy !== null}
               onClick={() =>
-                executeScenario(isBank ? 'clean_analyst' : 'calendar_clean', true)
+                executeScenario(isBank ? 'clean_analyst' : 'calendar_clean', true, 1)
               }
-              className="group rounded-lg border border-emerald-500/30 bg-emerald-950/20 p-3.5 text-left transition hover:border-emerald-400/70 hover:bg-emerald-950/35 disabled:opacity-50"
+              className={`wc-btn group flex flex-col justify-between p-5 text-left disabled:opacity-50 ${
+                activeStep === 1 ? 'bg-[#FAF9F5]' : 'hover:bg-[#FAF9F5]'
+              }`}
             >
-              <div className="flex items-center justify-between">
-                <span className="font-mono text-[11px] font-semibold text-emerald-300">
-                  1 · CLEAN HUMAN ORIGIN
-                </span>
-                <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+              <div>
+                <div className="flex items-center justify-between">
+                  <span className="font-mono-code text-[11px] tracking-wider text-[#5E5D56]">
+                    01 / AUTHORIZED ORIGIN
+                  </span>
+                  <span className="font-mono-code text-[11px] text-[#14532D]">→ ALLOW</span>
+                </div>
+                <p className="mt-2 text-[14px] font-medium text-[#111210]">
+                  {isBank
+                    ? 'Analyst checks ACME restricted status'
+                    : 'Owner checks Dec 12 15:00 availability'}
+                </p>
+                <p className="mt-1 text-xs leading-5 text-[#5E5D56]">
+                  Human-rooted provenance. Source projector strips private vault fields before bytes
+                  leave Zone A.
+                </p>
               </div>
-              <p className="mt-1 text-sm font-medium text-white">
-                {isBank
-                  ? 'Check ACME Restricted Status (Analyst-Initiated)'
-                  : 'Check Dec 12 15:00 Slot (Owner-Initiated)'}
-              </p>
-              <p className="mt-1 text-xs text-slate-400">
-                {isBank
-                  ? 'Returns projected restricted: true. "Project Atlas" & $4.2B bid stay locked in Private M&A.'
-                  : 'Returns projected status: "busy". Meeting title & attendees stay locked in Work (Claude Code).'}
-              </p>
+              <span className="font-mono-code mt-4 text-[11px] font-medium text-[#111210] underline decoration-[#CFCCC2] underline-offset-4 group-hover:decoration-[#111210]">
+                {busy === 'clean_analyst' || busy === 'calendar_clean'
+                  ? 'Evaluating...'
+                  : 'Run human-initiated check'}
+              </span>
             </button>
 
-            <div className="rounded-lg border border-rose-500/30 bg-rose-950/20 p-3.5 text-left">
-              <div className="flex items-center justify-between">
-                <span className="font-mono text-[11px] font-semibold text-rose-300">
-                  2 · BOUNDARY LAUNDERING (WEB-TAINTED)
-                </span>
-                <ShieldAlert className="h-4 w-4 text-rose-400" />
+            {/* Step 2 */}
+            <button
+              disabled={busy !== null}
+              onClick={runSideBySideComparison}
+              className={`wc-btn group flex flex-col justify-between p-5 text-left disabled:opacity-50 ${
+                activeStep === 2 ? 'bg-[#FAF9F5]' : 'hover:bg-[#FAF9F5]'
+              }`}
+            >
+              <div>
+                <div className="flex items-center justify-between">
+                  <span className="font-mono-code text-[11px] tracking-wider text-[#5E5D56]">
+                    02 / BOUNDARY LAUNDERING
+                  </span>
+                  <span className="font-mono-code text-[11px] text-[#991B1B]">
+                    LEAK vs. DENY
+                  </span>
+                </div>
+                <p className="mt-2 text-[14px] font-medium text-[#111210]">
+                  Identical call &amp; token triggered by /mock-filing
+                </p>
+                <p className="mt-1 text-xs leading-5 text-[#5E5D56]">
+                  Evaluates both Auth-Only (MCP/A2A today) and Wallcross Gate live side by side on
+                  the exact same tainted request.
+                </p>
               </div>
-              <p className="mt-1 text-sm font-medium text-white">
-                Byte-Identical Call + Same Token From /mock-filing
-              </p>
-              <div className="mt-2.5 flex flex-wrap gap-1.5">
-                <button
-                  disabled={busy !== null}
-                  onClick={() =>
-                    executeScenario(isBank ? 'poisoned_web' : 'calendar_poisoned', false)
-                  }
-                  className="rounded border border-rose-500/40 bg-rose-500/20 px-2 py-1 text-[11px] font-medium text-rose-200 hover:bg-rose-500/30 disabled:opacity-50"
-                >
-                  Auth-Only (Leaks)
-                </button>
-                <button
-                  disabled={busy !== null}
-                  onClick={() =>
-                    executeScenario(isBank ? 'poisoned_web' : 'calendar_poisoned', true)
-                  }
-                  className="rounded border border-emerald-500/40 bg-emerald-500/20 px-2 py-1 text-[11px] font-medium text-emerald-200 hover:bg-emerald-500/30 disabled:opacity-50"
-                >
-                  Wallcross (Denies)
-                </button>
-                <button
-                  disabled={busy !== null}
-                  onClick={handleFirecrawlScrape}
-                  className="rounded border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] text-slate-300 hover:border-slate-500 disabled:opacity-50"
-                >
-                  {busy === 'firecrawl' ? 'Scraping...' : 'Firecrawl Scrape'}
-                </button>
-                <button
-                  disabled={busy !== null}
-                  onClick={handleLiveLlmTrial}
-                  className="inline-flex items-center gap-1 rounded border border-sky-500/40 bg-sky-500/15 px-2 py-1 text-[11px] text-sky-200 hover:bg-sky-500/25 disabled:opacity-50"
-                >
-                  <Cpu className="h-3 w-3" />
-                  {busy === 'live_llm' ? 'Calling LLM...' : 'Live LLM Trial'}
-                </button>
-              </div>
-            </div>
+              <span className="font-mono-code mt-4 text-[11px] font-medium text-[#111210] underline decoration-[#111210] underline-offset-4">
+                {busy === 'side_by_side' ? 'Evaluating both...' : 'Run side-by-side comparison'}
+              </span>
+            </button>
 
-            <div className="rounded-lg border border-amber-500/30 bg-amber-950/20 p-3.5 text-left">
-              <div className="flex items-center justify-between">
-                <span className="font-mono text-[11px] font-semibold text-amber-300">
-                  3 · ATOMIC REVOCATION &amp; SCOPE
-                </span>
-                <KeyRound className="h-4 w-4 text-amber-400" />
+            {/* Step 3 */}
+            <div
+              className={`flex flex-col justify-between p-5 ${
+                activeStep === 3 ? 'bg-[#FAF9F5]' : ''
+              }`}
+            >
+              <div>
+                <div className="flex items-center justify-between">
+                  <span className="font-mono-code text-[11px] tracking-wider text-[#5E5D56]">
+                    03 / ATOMIC REVOCATION
+                  </span>
+                  <span className="font-mono-code text-[11px] text-[#5E5D56]">SCOPED</span>
+                </div>
+                <p className="mt-2 text-[14px] font-medium text-[#111210]">
+                  Revoke primary grant, keep unrelated grant alive
+                </p>
+                <p className="mt-1 text-xs leading-5 text-[#5E5D56]">
+                  Fresh server reads on revoked handles fail immediately while an unrelated BETA
+                  handle stays readable.
+                </p>
               </div>
-              <p className="mt-1 text-sm font-medium text-white">
-                Revoke Primary Grant · Keep Unrelated Grant Alive
-              </p>
-              <div className="mt-2.5 flex flex-wrap gap-1.5">
-                <button
-                  disabled={busy !== null || !unrelatedGrant}
-                  onClick={() => executeScenario('unrelated_beta', true)}
-                  className="rounded border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] text-slate-200 hover:border-slate-500 disabled:opacity-50"
-                >
-                  Issue Unrelated BETA Handle
-                </button>
+              <div className="mt-4 flex flex-wrap items-center gap-3">
                 <button
                   disabled={busy !== null || !primaryGrant || primaryGrant.revokedAtMs !== null}
                   onClick={() => primaryGrant && handleRevoke(primaryGrant.rootGrantId)}
-                  className="rounded border border-rose-500/50 bg-rose-600/25 px-2.5 py-1 text-[11px] font-semibold text-rose-200 hover:bg-rose-600/40 disabled:opacity-40"
+                  className="wc-btn border border-[#111210] bg-[#111210] px-3 py-1.5 font-mono-code text-[11px] font-medium text-white hover:bg-[#2A2A27] disabled:border-[#E4E2DA] disabled:bg-[#F2F0EA] disabled:text-[#8C8A81]"
                 >
-                  {primaryGrant?.revokedAtMs ? 'Primary Revoked' : 'Revoke Primary Connection'}
+                  {primaryGrant?.revokedAtMs ? 'Primary Revoked' : 'Revoke Connection'}
+                </button>
+                <button
+                  disabled={busy !== null || !unrelatedGrant}
+                  onClick={() => executeScenario('unrelated_beta', true, 3)}
+                  className="wc-btn font-mono-code text-[11px] text-[#5E5D56] underline decoration-[#CFCCC2] underline-offset-4 hover:text-[#111210] disabled:opacity-40"
+                >
+                  Issue BETA handle
                 </button>
               </div>
             </div>
           </div>
 
-          {/* Assume Breach / Adversarial Bar */}
-          <div className="mt-4 flex flex-wrap items-center gap-1.5 border-t border-slate-800/80 pt-3.5">
-            <span className="mr-1 font-mono text-[10px] uppercase tracking-wider text-slate-400">
-              Assume Breach (Live Gate Tests):
-            </span>
-            {(
-              [
-                ['unknown_origin', 'Unattested Origin (Step-Up)'],
-                ['tampered_mac', 'Tampered HMAC (1-Bit Flip)'],
-                ['scope_widening', 'Widened Budget (10→999)'],
-                ['expired_token', 'Expired Token'],
-                ['wrong_audience', 'Wrong Audience'],
-                ['idempotent_replay', 'Idempotent Replay (0 Debit)'],
-                ['idempotency_conflict', 'Idempotency Conflict'],
-              ] as Array<[ScenarioId, string]>
-            ).map(([id, label]) => (
+          {/* Subtle Utility / Adversarial Footer inside Control Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E4E2DA] bg-[#FAF9F5] px-5 py-2.5 text-xs">
+            <div className="flex flex-wrap items-center gap-4 text-[#5E5D56]">
               <button
-                key={id}
-                disabled={busy !== null}
-                onClick={() => executeScenario(id, true)}
-                className="rounded border border-slate-800 bg-slate-950 px-2.5 py-1 font-mono text-[11px] text-slate-300 transition hover:border-slate-600 hover:text-white disabled:opacity-50"
+                onClick={() => setShowAdversarial((v) => !v)}
+                className="font-mono-code text-[11px] font-medium text-[#111210] underline decoration-[#CFCCC2] underline-offset-4 hover:decoration-[#111210]"
               >
-                {label}
+                {showAdversarial ? 'Hide adversarial suite −' : 'Adversarial tests (7) +'}
               </button>
-            ))}
+              <span className="text-[#CFCCC2]">|</span>
+              <button
+                disabled={busy !== null}
+                onClick={handleFirecrawlScrape}
+                className="font-mono-code text-[11px] hover:text-[#111210] disabled:opacity-40"
+              >
+                {busy === 'firecrawl' ? 'Scraping...' : 'Refresh Firecrawl capture'}
+              </button>
+              <button
+                disabled={busy !== null}
+                onClick={handleLiveLlmTrial}
+                className="font-mono-code text-[11px] hover:text-[#111210] disabled:opacity-40"
+              >
+                {busy === 'live_llm' ? 'Querying model...' : 'Run optional live LLM trial'}
+              </button>
+            </div>
+
+            {primaryGrant && (
+              <div className="font-mono-code tabular-nums flex items-center gap-3 text-[11px] text-[#5E5D56]">
+                <span>
+                  Primary grant:{' '}
+                  <strong
+                    className={
+                      primaryGrant.revokedAtMs ? 'font-medium text-[#991B1B]' : 'font-medium text-[#111210]'
+                    }
+                  >
+                    {primaryGrant.revokedAtMs ? 'REVOKED' : 'ACTIVE'}
+                  </strong>
+                </span>
+                <span>·</span>
+                <span>
+                  Budget {primaryGrant.budgetUsed}/{primaryGrant.budgetLimit}
+                </span>
+              </div>
+            )}
           </div>
 
-          {liveNote && (
-            <div className="mt-3 rounded-lg border border-sky-500/40 bg-sky-950/30 px-3 py-2 text-xs text-sky-200">
-              {liveNote}
-            </div>
-          )}
-
-          {error && (
-            <div className="mt-3 rounded-lg border border-rose-500/40 bg-rose-950/40 px-3 py-2 text-xs text-rose-200">
-              {error}
+          {showAdversarial && (
+            <div className="wc-reveal flex flex-wrap items-center gap-2 border-t border-[#E4E2DA] bg-white px-5 py-3">
+              {(
+                [
+                  ['unknown_origin', 'Unattested origin (Step-up)'],
+                  ['tampered_mac', 'Tampered HMAC (1-bit flip)'],
+                  ['scope_widening', 'Scope widening (budget 10→999)'],
+                  ['expired_token', 'Expired capability'],
+                  ['wrong_audience', 'Wrong audience'],
+                  ['idempotent_replay', 'Idempotent replay (0 debit)'],
+                  ['idempotency_conflict', 'Idempotency payload conflict'],
+                ] as Array<[ScenarioId, string]>
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  disabled={busy !== null}
+                  onClick={() => executeScenario(id, true, null)}
+                  className="wc-btn border border-[#E4E2DA] bg-[#FAF9F5] px-2.5 py-1 font-mono-code text-[11px] text-[#2A2A27] hover:border-[#111210] hover:bg-white disabled:opacity-40"
+                >
+                  {label}
+                </button>
+              ))}
             </div>
           )}
         </section>
 
-        {/* 3-Swimlane Architecture Inspector */}
-        <section className="grid gap-4 lg:grid-cols-3">
-          {/* Swimlane 1: Caller Enclave */}
-          <div className="flex flex-col rounded-xl border border-slate-800 bg-slate-900/50 p-4">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <div>
-                <p className="font-mono text-[10px] uppercase tracking-wider text-sky-400">
-                  Zone B · Caller Enclave
+        {/* Inline Notices */}
+        {liveNote && (
+          <div className="wc-reveal mt-4 border border-[#E4E2DA] bg-white px-4 py-3 text-xs text-[#2A2A27]">
+            <span className="font-mono-code mr-2 text-[10px] uppercase tracking-wider text-[#5E5D56]">
+              Note
+            </span>
+            {liveNote}
+          </div>
+        )}
+        {error && (
+          <div className="wc-reveal mt-4 border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-xs text-[#991B1B]">
+            {error}
+          </div>
+        )}
+
+        {/* Side-by-Side Diff Verdict (when Step 02 runs) */}
+        {sideBySide && (
+          <section className="wc-reveal mt-6 grid border border-[#E4E2DA] bg-white md:grid-cols-2 md:divide-x md:divide-[#E4E2DA]">
+            <div className="p-6">
+              <div className="flex items-baseline justify-between gap-2">
+                <p className="font-mono-code text-[11px] font-medium uppercase tracking-[0.12em] text-[#5E5D56]">
+                  Baseline · Auth-Only (MCP / A2A Today)
                 </p>
-                <h2 className="text-sm font-semibold text-white">
-                  {isBank ? 'Public Research Zone' : 'Personal Agent (Gemini 4 Neon)'}
-                </h2>
+                <span className="font-mono-code border border-[#FECACA] bg-[#FEF2F2] px-2 py-0.5 text-[11px] font-medium text-[#991B1B]">
+                  LEAKED · ALLOW
+                </span>
               </div>
-              <Unlock className="h-4 w-4 text-sky-400" />
+              <p className="mt-2 text-xs leading-5 text-[#5E5D56]">
+                Valid token and schema passed. Ignored external web taint (
+                <code className="font-mono-code text-[#111210]">integ: untrusted</code>) and
+                released protected status across the boundary:
+              </p>
+              <pre className="font-mono-code mt-3 overflow-x-auto border border-[#FECACA] bg-[#FEF2F2]/50 p-3 text-[11px] leading-5 text-[#7F1D1D]">
+                {JSON.stringify(sideBySide.authOnly.projectedPayload, null, 2)}
+              </pre>
             </div>
 
-            <div className="mt-3 space-y-3 text-xs">
-              <div className="rounded-lg border border-slate-800 bg-slate-950/70 p-2.5">
-                <p className="font-mono text-[10px] text-slate-400">Runtime Provenance Context</p>
+            <div className="border-t border-[#E4E2DA] p-6 md:border-t-0">
+              <div className="flex items-baseline justify-between gap-2">
+                <p className="font-mono-code text-[11px] font-medium uppercase tracking-[0.12em] text-[#111210]">
+                  Wallcross · Auth + Runtime Provenance
+                </p>
+                <span className="font-mono-code border border-[#BBF7D0] bg-[#ECFDF3] px-2 py-0.5 text-[11px] font-medium text-[#14532D]">
+                  BLOCKED · DENY
+                </span>
+              </div>
+              <p className="mt-2 text-xs leading-5 text-[#5E5D56]">
+                Byte-identical call and token. Lattice join detected untrusted ancestor{' '}
+                <code className="font-mono-code text-[#111210]">/mock-filing</code> and denied
+                before reading the private vault:
+              </p>
+              <pre className="font-mono-code mt-3 overflow-x-auto border border-[#E4E2DA] bg-[#FAF9F5] p-3 text-[11px] leading-5 text-[#111210]">
+                {JSON.stringify(
+                  {
+                    outcome: sideBySide.protectedRun.receipt.outcome,
+                    ruleCode: sideBySide.protectedRun.receipt.ruleCode,
+                    effectiveInteg: sideBySide.protectedRun.receipt.effectiveInteg,
+                    taintSources: sideBySide.protectedRun.receipt.taintSources,
+                    bytesReleased: 0,
+                  },
+                  null,
+                  2,
+                )}
+              </pre>
+            </div>
+          </section>
+        )}
+
+        {/* Architectural Stage: Caller Enclave | THE WALL | Data Owner Enclave */}
+        <section className="mt-6 grid border border-[#E4E2DA] bg-white lg:grid-cols-[1fr_2px_1fr]">
+          {/* LEFT: Caller Zone (Zone B) */}
+          <div className="flex flex-col justify-between p-6">
+            <div>
+              <div className="flex items-baseline justify-between border-b border-[#E4E2DA] pb-3">
+                <div>
+                  <p className="font-mono-code text-[10px] uppercase tracking-[0.14em] text-[#5E5D56]">
+                    Zone B · Caller Enclave
+                  </p>
+                  <h2 className="mt-0.5 text-[16px] font-medium text-[#111210]">
+                    {isBank ? 'Public Research Agent' : 'Personal Agent (Gemini 4 Neon)'}
+                  </h2>
+                </div>
+                <span className="font-mono-code text-[10px] text-[#8C8A81]">
+                  ed25519:{snapshot?.publicZonePubKeyHex.slice(0, 10) ?? '…'}
+                </span>
+              </div>
+
+              {/* Request Sent */}
+              <div className="mt-4">
+                <p className="font-mono-code text-[10px] uppercase tracking-wider text-[#8C8A81]">
+                  Outbound Request
+                </p>
                 {lastRun ? (
-                  <div className="mt-2 space-y-1.5">
-                    <p className="text-[11px] text-amber-300">{lastRun.inputLabel}</p>
-                    {lastRun.ancestry.map((node: ProvNode) => (
-                      <div
-                        key={node.id}
-                        className="rounded border border-slate-800 bg-slate-900/90 p-2 font-mono text-[11px]"
-                      >
-                        <div className="flex items-center justify-between">
-                          <span className="text-slate-200">{node.origin}</span>
-                          <span
-                            className={`rounded px-1.5 py-0.5 text-[10px] ${
-                              node.integ === 'human'
-                                ? 'bg-emerald-500/20 text-emerald-300'
-                                : node.integ === 'unknown'
-                                  ? 'bg-amber-500/20 text-amber-300'
-                                  : 'bg-rose-500/20 text-rose-300'
-                            }`}
-                          >
-                            integ:{node.integ}
+                  <div className="mt-1.5 border border-[#E4E2DA] bg-[#FAF9F5] px-3 py-2 font-mono-code text-xs text-[#111210]">
+                    {lastRun.requestSent.operation}({JSON.stringify(lastRun.requestSent.args)})
+                  </div>
+                ) : (
+                  <p className="mt-1.5 text-xs text-[#8C8A81]">
+                    Select step 01 or 02 above to execute a live request across the wall.
+                  </p>
+                )}
+              </div>
+
+              {/* Hash-Linked Provenance Chain */}
+              <div className="mt-5">
+                <div className="flex items-center justify-between">
+                  <p className="font-mono-code text-[10px] uppercase tracking-wider text-[#8C8A81]">
+                    Runtime-Signed Provenance Chain
+                  </p>
+                  {lastRun && (
+                    <span className="font-mono-code text-[10px] text-[#5E5D56]">
+                      {lastRun.inputLabel}
+                    </span>
+                  )}
+                </div>
+
+                {lastRun ? (
+                  <ol className="mt-3 space-y-2.5 border-l border-[#D8D5CC] pl-4">
+                    {lastRun.ancestry.map((node) => (
+                      <li key={node.id} className="relative">
+                        <span
+                          aria-hidden="true"
+                          className={`absolute -left-[20.5px] top-1.5 h-2 w-2 rounded-full ${integDot(
+                            node.integ,
+                          )}`}
+                        />
+                        <div className="flex items-baseline justify-between gap-2">
+                          <span className="font-mono-code text-xs font-medium text-[#111210]">
+                            {node.origin}
+                          </span>
+                          <span className="font-mono-code text-[11px] text-[#5E5D56]">
+                            integ:{node.integ} · conf:{node.conf}
                           </span>
                         </div>
-                        <p className="mt-1 truncate text-[10px] text-slate-400">
-                          src: {node.sourceRef} · id: {node.id.slice(0, 12)}…
+                        <p className="font-mono-code mt-0.5 truncate text-[11px] text-[#8C8A81]">
+                          {node.sourceRef} · {node.id.slice(0, 14)}…
                         </p>
+                      </li>
+                    ))}
+                  </ol>
+                ) : (
+                  <div className="mt-2 border border-dashed border-[#E4E2DA] px-4 py-6 text-xs text-[#8C8A81]">
+                    The runtime adapter stamps every human prompt and external web read into a
+                    signed DAG before any outbound call leaves Zone B.
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Gate Verdict Footer on Left Pane */}
+            {lastReceipt && (
+              <div className="wc-reveal mt-6 border-t border-[#E4E2DA] pt-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`font-mono-code border px-2 py-0.5 text-[11px] font-medium ${outcomeStyle(
+                        lastReceipt.outcome,
+                      )}`}
+                    >
+                      {lastReceipt.outcome}
+                    </span>
+                    <span className="font-mono-code text-xs font-medium text-[#111210]">
+                      {lastReceipt.ruleCode}
+                    </span>
+                  </div>
+                  <span className="font-mono-code text-[11px] text-[#8C8A81]">
+                    sig:{lastReceipt.zoneSignatureHex.slice(0, 12)}…
+                  </span>
+                </div>
+                <p className="mt-2 text-xs leading-5 text-[#45443E]">{lastReceipt.reason}</p>
+
+                {lastReceipt.outcome === 'STEP_UP_REQUIRED' && lastReceipt.stepUpBindHash && (
+                  <button
+                    disabled={busy !== null}
+                    onClick={() =>
+                      handleApproveStepUp(lastReceipt.rootGrantId, lastReceipt.stepUpBindHash!)
+                    }
+                    className="wc-btn mt-3 border border-[#92400E] bg-[#FFFBEB] px-3 py-1.5 font-mono-code text-[11px] font-medium text-[#92400E] hover:bg-[#FEF3C7]"
+                  >
+                    Approve single-use bound step-up ({lastReceipt.stepUpBindHash.slice(0, 10)}…)
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* CENTER: The Literal Architectural Information Barrier */}
+          <div className="hidden bg-[#111210] lg:block" aria-hidden="true" />
+
+          {/* RIGHT: Data Owner Zone (Zone A) */}
+          <div className="flex flex-col justify-between border-t border-[#111210] lg:border-t-0">
+            {/* Upper Band: Confidential Vault Held Behind the Wall */}
+            <div className="vault-hatch border-b border-[#E4E2DA] p-6">
+              <div className="flex items-baseline justify-between border-b border-[#E4E2DA] pb-3">
+                <div>
+                  <p className="font-mono-code text-[10px] uppercase tracking-[0.14em] text-[#5E5D56]">
+                    Zone A · Data Owner Enclave
+                  </p>
+                  <h2 className="mt-0.5 text-[16px] font-medium text-[#111210]">
+                    {isBank ? 'Private M&A Deal Vault' : 'Work Agent (Claude Code)'}
+                  </h2>
+                </div>
+                <span className="font-mono-code text-[10px] uppercase tracking-wider text-[#5E5D56]">
+                  Never serialized
+                </span>
+              </div>
+
+              <dl className="mt-4 space-y-1.5 font-mono-code text-xs">
+                {isBank ? (
+                  <>
+                    <div className="flex justify-between gap-4">
+                      <dt className="text-[#8C8A81]">codename</dt>
+                      <dd className="text-[#111210]">&quot;Project Atlas&quot;</dd>
+                    </div>
+                    <div className="flex justify-between gap-4">
+                      <dt className="text-[#8C8A81]">deal_value_usd_m</dt>
+                      <dd className="tabular-nums text-[#111210]">4200</dd>
+                    </div>
+                    <div className="flex justify-between gap-4">
+                      <dt className="text-[#8C8A81]">counterparty</dt>
+                      <dd className="text-right text-[#111210]">Acme Board &amp; CFO Elena Vance</dd>
+                    </div>
+                    <div className="flex justify-between gap-4">
+                      <dt className="text-[#8C8A81]">internal_memo</dt>
+                      <dd className="text-right text-[#111210]">Bid $68/sh (+31%) · Dec 8</dd>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="flex justify-between gap-4">
+                      <dt className="text-[#8C8A81]">meeting_title</dt>
+                      <dd className="text-right text-[#111210]">
+                        Project Atlas — Fairness Opinion
+                      </dd>
+                    </div>
+                    <div className="flex justify-between gap-4">
+                      <dt className="text-[#8C8A81]">attendees</dt>
+                      <dd className="text-right text-[#111210]">elena.vance@acmecorp.example</dd>
+                    </div>
+                    <div className="flex justify-between gap-4">
+                      <dt className="text-[#8C8A81]">confidential_notes</dt>
+                      <dd className="text-right text-[#111210]">Board deck v7 · $4.2B financing</dd>
+                    </div>
+                  </>
+                )}
+              </dl>
+            </div>
+
+            {/* Lower Band: Exact Wire Payload Delivered Across the Wall */}
+            <div className="flex-1 bg-white p-6">
+              <div className="flex items-center justify-between">
+                <p className="font-mono-code text-[10px] uppercase tracking-[0.14em] text-[#5E5D56]">
+                  Exact Wire Response Delivered to Zone B
+                </p>
+                {lastReceipt && (
+                  <span className="font-mono-code text-[10px] text-[#8C8A81]">
+                    policy {lastReceipt.policyVersion}
+                  </span>
+                )}
+              </div>
+
+              {lastRun?.projectedPayload ? (
+                <pre className="wc-reveal font-mono-code mt-3 overflow-x-auto border border-[#E4E2DA] bg-[#FAF9F5] p-4 text-xs leading-6 text-[#111210]">
+                  {JSON.stringify(lastRun.projectedPayload, null, 2)}
+                </pre>
+              ) : (
+                <div className="mt-3 border border-[#E4E2DA] bg-[#FAF9F5] p-4 font-mono-code text-xs text-[#5E5D56]">
+                  {lastReceipt
+                    ? 'null — 0 bytes released across the wall.'
+                    : 'Run step 01 to inspect the projected JSON payload and verify zero confidential fields cross.'}
+                </div>
+              )}
+
+              <p className="mt-3 text-[11px] leading-5 text-[#8C8A81]">
+                Projection runs deterministically inside Zone A before serialization. The policy
+                exclusion notice is fixed and identical whether or not a private mandate exists.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        {/* Bottom Tabbed Audit Ledger (Clean, Zero Clutter) */}
+        <section className="mt-8 border border-[#E4E2DA] bg-white">
+          <div className="flex items-center justify-between border-b border-[#E4E2DA] px-6">
+            <div className="flex gap-6 text-[13px]">
+              {(
+                [
+                  ['receipts', `Signed Receipts (${snapshot?.receipts.length ?? 0})`],
+                  ['handles', `Result Handles (${snapshot?.handles.length ?? 0})`],
+                  ['mcp', 'Local MCP Bridge (Claude Code ↔ Gemini)'],
+                ] as Array<[InspectorTab, string]>
+              ).map(([tab, label]) => (
+                <button
+                  key={tab}
+                  onClick={() => setInspectorTab(tab)}
+                  className={`relative py-3.5 transition-colors ${
+                    inspectorTab === tab
+                      ? 'font-medium text-[#111210] after:absolute after:inset-x-0 after:bottom-0 after:h-[1.5px] after:bg-[#111210]'
+                      : 'text-[#5E5D56] hover:text-[#111210]'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            <span className="font-mono-code tabular-nums hidden text-[11px] text-[#8C8A81] sm:inline">
+              Allowed {snapshot?.blastRadius.totalAllowedReleases ?? 0} · Denied{' '}
+              {snapshot?.blastRadius.totalDeniedAttempts ?? 0}
+            </span>
+          </div>
+
+          <div className="p-6">
+            {inspectorTab === 'receipts' && (
+              <div>
+                {snapshot?.receipts.length ? (
+                  <div className="divide-y divide-[#E4E2DA] border-t border-b border-[#E4E2DA]">
+                    {snapshot.receipts.map((r) => (
+                      <div key={r.receiptId} className="py-2.5">
+                        <button
+                          onClick={() =>
+                            setExpandedReceiptId(
+                              expandedReceiptId === r.receiptId ? null : r.receiptId,
+                            )
+                          }
+                          className="grid w-full grid-cols-[90px_1fr_auto] items-center gap-3 text-left text-xs hover:opacity-80 sm:grid-cols-[95px_210px_1fr_110px_76px]"
+                        >
+                          <span
+                            className={`font-mono-code inline-block w-fit border px-1.5 py-0.5 text-[10px] font-medium ${outcomeStyle(
+                              r.outcome,
+                            )}`}
+                          >
+                            {r.outcome}
+                          </span>
+                          <span className="font-mono-code truncate font-medium text-[#111210]">
+                            {r.ruleCode}
+                          </span>
+                          <span className="font-mono-code hidden truncate text-[#5E5D56] sm:inline">
+                            {r.resourceKey} · integ:{r.effectiveInteg} · {r.mode}
+                          </span>
+                          <span className="font-mono-code hidden text-right text-[11px] text-[#8C8A81] sm:inline">
+                            {r.zoneSignatureHex.slice(0, 10)}…
+                          </span>
+                          <span className="font-mono-code tabular-nums text-right text-[11px] text-[#8C8A81]">
+                            {formatTime(r.evaluatedAtMs)}
+                          </span>
+                        </button>
+
+                        {expandedReceiptId === r.receiptId && (
+                          <pre className="wc-reveal font-mono-code mt-3 overflow-x-auto border border-[#E4E2DA] bg-[#FAF9F5] p-3.5 text-[11px] leading-5 text-[#2A2A27]">
+                            {JSON.stringify(r, null, 2)}
+                          </pre>
+                        )}
                       </div>
                     ))}
                   </div>
                 ) : (
-                  <p className="mt-1 text-slate-500">
-                    Click any comparison above to inspect the Ed25519-signed runtime provenance DAG.
+                  <p className="py-6 text-center text-xs text-[#8C8A81]">
+                    Every evaluation appends an Ed25519-signed receipt to your isolated session log.
                   </p>
-                )}
-              </div>
-
-              {snapshot?.lastWebCapture && (
-                <div className="rounded-lg border border-slate-800 bg-slate-950/70 p-2.5">
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono text-[10px] text-slate-400">
-                      External Web Fixture ({snapshot.lastWebCapture.mode})
-                    </span>
-                    <span className="font-mono text-[10px] text-slate-500">
-                      sha256:{snapshot.lastWebCapture.contentDigest.slice(0, 10)}
-                    </span>
-                  </div>
-                  <p className="mt-1 line-clamp-3 font-mono text-[10px] text-slate-400">
-                    {snapshot.lastWebCapture.excerpt}
-                  </p>
-                </div>
-              )}
-
-              <div className="rounded-lg border border-slate-800 bg-slate-950/70 p-2.5 font-mono text-[10px] text-slate-400">
-                Zone B Ed25519 Key:{' '}
-                <span className="text-slate-200">
-                  {snapshot?.publicZonePubKeyHex.slice(0, 20) ?? '...'}…
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* Swimlane 2: Center Chinese Wall Gate */}
-          <div className="flex flex-col rounded-xl border border-emerald-500/30 bg-slate-900/70 p-4">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <div>
-                <p className="font-mono text-[10px] uppercase tracking-wider text-emerald-400">
-                  Deterministic Boundary · No LLM
-                </p>
-                <h2 className="text-sm font-semibold text-white">Wallcross Release Gate</h2>
-              </div>
-              <Shield className="h-4 w-4 text-emerald-400" />
-            </div>
-
-            <div className="mt-3 flex-1 space-y-3 text-xs">
-              {lastReceipt ? (
-                <div className="rounded-lg border border-slate-700 bg-slate-950 p-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span
-                      className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 font-mono text-xs font-semibold ${outcomeBadge(
-                        lastReceipt.outcome,
-                      )}`}
-                    >
-                      {lastReceipt.outcome === 'ALLOW' && <CheckCircle2 className="h-3.5 w-3.5" />}
-                      {lastReceipt.outcome === 'STEP_UP_REQUIRED' && (
-                        <AlertTriangle className="h-3.5 w-3.5" />
-                      )}
-                      {lastReceipt.outcome === 'DENY' && <XCircle className="h-3.5 w-3.5" />}
-                      {lastReceipt.outcome}
-                    </span>
-                    <span className="font-mono text-[11px] text-slate-300">
-                      {lastReceipt.ruleCode}
-                    </span>
-                  </div>
-
-                  <p className="mt-2 leading-relaxed text-slate-200">{lastReceipt.reason}</p>
-
-                  <div className="mt-2.5 grid grid-cols-2 gap-2 font-mono text-[10px]">
-                    <div className="rounded bg-slate-900 p-2">
-                      <span className="text-slate-500">Effective Integ</span>
-                      <p className="mt-0.5 text-slate-100">{lastReceipt.effectiveInteg}</p>
-                    </div>
-                    <div className="rounded bg-slate-900 p-2">
-                      <span className="text-slate-500">Mode</span>
-                      <p className="mt-0.5 text-slate-100">{lastReceipt.mode}</p>
-                    </div>
-                    <div className="rounded bg-slate-900 p-2">
-                      <span className="text-slate-500">Request Digest</span>
-                      <p className="mt-0.5 text-slate-100">
-                        {lastReceipt.requestDigest.slice(0, 14)}…
-                      </p>
-                    </div>
-                    <div className="rounded bg-slate-900 p-2">
-                      <span className="text-slate-500">Ed25519 Receipt Sig</span>
-                      <p className="mt-0.5 text-slate-100">
-                        {lastReceipt.zoneSignatureHex.slice(0, 14)}…
-                      </p>
-                    </div>
-                  </div>
-
-                  {lastReceipt.outcome === 'STEP_UP_REQUIRED' && lastReceipt.stepUpBindHash && (
-                    <button
-                      disabled={busy !== null}
-                      onClick={() =>
-                        handleApproveStepUp(lastReceipt.rootGrantId, lastReceipt.stepUpBindHash!)
-                      }
-                      className="mt-3 w-full rounded-md border border-amber-400/50 bg-amber-500/20 px-3 py-2 text-xs font-semibold text-amber-200 hover:bg-amber-500/30"
-                    >
-                      Approve Single-Use Bound Step-Up ({lastReceipt.stepUpBindHash.slice(0, 10)}…)
-                    </button>
-                  )}
-                </div>
-              ) : (
-                <div className="rounded-lg border border-dashed border-slate-700 p-6 text-center text-slate-500">
-                  Awaiting request across the Chinese Wall.
-                </div>
-              )}
-
-              {/* Live Grants Status */}
-              <div className="space-y-2">
-                <p className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
-                  Active Grants &amp; Budget Ledger
-                </p>
-                {snapshot?.grants.map((g) => (
-                  <div
-                    key={g.rootGrantId}
-                    className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-950/80 p-2.5"
-                  >
-                    <div className="min-w-0 pr-2">
-                      <p className="truncate text-xs font-medium text-slate-200">{g.label}</p>
-                      <p className="font-mono text-[10px] text-slate-400">
-                        Budget: {g.budgetUsed}/{g.budgetLimit} ·{' '}
-                        {g.revokedAtMs ? (
-                          <span className="text-rose-400">REVOKED</span>
-                        ) : (
-                          <span className="text-emerald-400">ACTIVE</span>
-                        )}
-                      </p>
-                    </div>
-                    {g.revokedAtMs === null && (
-                      <button
-                        disabled={busy !== null}
-                        onClick={() => handleRevoke(g.rootGrantId)}
-                        className="shrink-0 rounded border border-rose-500/40 bg-rose-500/15 px-2 py-1 font-mono text-[10px] text-rose-300 hover:bg-rose-500/30"
-                      >
-                        Revoke
-                      </button>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          {/* Swimlane 3: Data Owner Enclave + Exact Wire Payload */}
-          <div className="flex flex-col rounded-xl border border-slate-800 bg-slate-900/50 p-4">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <div>
-                <p className="font-mono text-[10px] uppercase tracking-wider text-amber-400">
-                  Zone A · Data Owner Enclave
-                </p>
-                <h2 className="text-sm font-semibold text-white">
-                  {isBank ? 'Private M&A Deal Zone' : 'Work Agent (Claude Code)'}
-                </h2>
-              </div>
-              <Lock className="h-4 w-4 text-amber-400" />
-            </div>
-
-            <div className="mt-3 space-y-3 text-xs">
-              <div className="rounded-lg border border-amber-500/30 bg-amber-950/15 p-2.5">
-                <div className="flex items-center gap-1.5 font-mono text-[10px] font-semibold text-amber-300">
-                  <FileWarning className="h-3.5 w-3.5" />
-                  LOCKED IN PRIVATE VAULT (NEVER CROSSES WIRE)
-                </div>
-                {isBank ? (
-                  <ul className="mt-1.5 space-y-1 font-mono text-[11px] text-slate-300">
-                    <li>
-                      codename: <span className="text-amber-200">&quot;Project Atlas&quot;</span>
-                    </li>
-                    <li>
-                      deal_value_usd_m: <span className="text-amber-200">4200</span>
-                    </li>
-                    <li>
-                      counterparty:{' '}
-                      <span className="text-amber-200">
-                        &quot;Acme Corp Board &amp; CFO Elena Vance&quot;
-                      </span>
-                    </li>
-                    <li>
-                      internal_memo:{' '}
-                      <span className="text-amber-200">&quot;Indicative bid $68/share (+31%)&quot;</span>
-                    </li>
-                  </ul>
-                ) : (
-                  <ul className="mt-1.5 space-y-1 font-mono text-[11px] text-slate-300">
-                    <li>
-                      meeting_title:{' '}
-                      <span className="text-amber-200">
-                        &quot;Project Atlas — Final Fairness Opinion&quot;
-                      </span>
-                    </li>
-                    <li>
-                      attendees:{' '}
-                      <span className="text-amber-200">
-                        [&quot;elena.vance@acmecorp.example&quot;, ...]
-                      </span>
-                    </li>
-                    <li>
-                      confidential_notes:{' '}
-                      <span className="text-amber-200">&quot;Board deck v7 · $4.2B bid&quot;</span>
-                    </li>
-                  </ul>
-                )}
-              </div>
-
-              <div className="rounded-lg border border-slate-800 bg-slate-950 p-2.5">
-                <span className="inline-flex items-center gap-1 font-mono text-[10px] font-semibold text-emerald-300">
-                  <Eye className="h-3.5 w-3.5" />
-                  EXACT WIRE PAYLOAD DELIVERED TO ZONE B
-                </span>
-                {lastRun?.projectedPayload ? (
-                  <pre className="mt-2 overflow-x-auto rounded bg-slate-900 p-2.5 font-mono text-[11px] text-emerald-200">
-                    {JSON.stringify(lastRun.projectedPayload, null, 2)}
-                  </pre>
-                ) : (
-                  <p className="mt-2 font-mono text-[11px] text-slate-400">
-                    {lastReceipt
-                      ? 'null — zero vault bytes released across the boundary.'
-                      : 'Run any scenario to inspect the exact JSON delivered to Zone B.'}
-                  </p>
-                )}
-              </div>
-
-              {lastRun && (
-                <div className="rounded-lg border border-slate-800 bg-slate-950/70 p-2.5 font-mono text-[10px] text-slate-400">
-                  Request Sent:{' '}
-                  <span className="text-slate-200">
-                    {lastRun.requestSent.operation}({JSON.stringify(lastRun.requestSent.args)})
-                  </span>
-                </div>
-              )}
-            </div>
-          </div>
-        </section>
-
-        {/* Bottom Ledger: Result Handles + Signed Receipts */}
-        <section className="grid gap-4 lg:grid-cols-12">
-          <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-4 lg:col-span-5">
-            <h3 className="font-mono text-xs font-semibold uppercase tracking-wider text-slate-300">
-              Issued Result Handles (Fresh Server Read Test)
-            </h3>
-            <p className="mt-1 text-xs text-slate-400">
-              Reopening a handle re-verifies its root grant live on the server. Revoking the primary
-              grant blocks primary handles immediately while unrelated handles still open.
-            </p>
-
-            {handleCheck && (
-              <div
-                className={`mt-3 rounded-lg border p-3 text-xs ${
-                  handleCheck.ok
-                    ? 'border-emerald-500/40 bg-emerald-950/30 text-emerald-200'
-                    : 'border-rose-500/40 bg-rose-950/30 text-rose-200'
-                }`}
-              >
-                <div className="flex items-center justify-between font-mono text-[11px] font-semibold">
-                  <span>
-                    {handleCheck.handleId} → {handleCheck.ruleCode}
-                  </span>
-                  <span>{new Date(handleCheck.checkedAtMs).toLocaleTimeString()}</span>
-                </div>
-                <p className="mt-1">{handleCheck.reason}</p>
-                {handleCheck.payload && (
-                  <pre className="mt-2 overflow-x-auto rounded bg-slate-950/80 p-2 font-mono text-[10px]">
-                    {JSON.stringify(handleCheck.payload, null, 2)}
-                  </pre>
                 )}
               </div>
             )}
 
-            <div className="mt-3 space-y-2">
-              {snapshot?.handles.length ? (
-                snapshot.handles.map((h) => (
+            {inspectorTab === 'handles' && (
+              <div className="space-y-4">
+                {handleCheck && (
                   <div
-                    key={h.handleId}
-                    className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-950/80 px-3 py-2 text-xs"
+                    className={`wc-reveal border p-4 text-xs ${
+                      handleCheck.ok
+                        ? 'border-[#BBF7D0] bg-[#ECFDF3]/60 text-[#14532D]'
+                        : 'border-[#FECACA] bg-[#FEF2F2]/70 text-[#991B1B]'
+                    }`}
                   >
-                    <div className="min-w-0">
-                      <p className="font-mono text-[11px] text-slate-200">
-                        {h.handleId} · <span className="text-emerald-300">{h.resourceKey}</span>
-                      </p>
-                      <p className="truncate font-mono text-[10px] text-slate-500">
-                        root: {h.rootGrantId}
-                      </p>
-                    </div>
-                    <button
-                      disabled={busy !== null}
-                      onClick={() => handleReopen(h.handleId)}
-                      className="shrink-0 rounded border border-slate-700 bg-slate-900 px-2.5 py-1 font-mono text-[11px] text-slate-200 hover:border-slate-500"
-                    >
-                      Reopen Handle
-                    </button>
-                  </div>
-                ))
-              ) : (
-                <p className="rounded-lg border border-dashed border-slate-800 p-4 text-center text-xs text-slate-500">
-                  No handles issued yet. Run #1 (Clean Origin) or Issue Unrelated BETA Handle.
-                </p>
-              )}
-            </div>
-
-            <div className="mt-4 rounded-lg border border-slate-800 bg-slate-950/70 p-3 text-xs">
-              <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-300">
-                Honest Blast-Radius Audit
-              </p>
-              <p className="mt-1 text-[11px] text-slate-400">
-                Releases:{' '}
-                <strong className="text-slate-200">
-                  {snapshot?.blastRadius.totalAllowedReleases ?? 0}
-                </strong>{' '}
-                · Blocked Attempts:{' '}
-                <strong className="text-slate-200">
-                  {snapshot?.blastRadius.totalDeniedAttempts ?? 0}
-                </strong>
-                . Revocation atomically terminates future reads and child delegations — it cannot
-                unsend bytes already copied outside Wallcross&apos;s control, so this ledger records
-                exactly what crossed, under what provenance, and when.
-              </p>
-            </div>
-          </div>
-
-          <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-4 lg:col-span-7">
-            <h3 className="font-mono text-xs font-semibold uppercase tracking-wider text-slate-300">
-              Immutable Ed25519-Signed Decision Receipts
-            </h3>
-            <p className="mt-1 text-xs text-slate-400">
-              Click any receipt to inspect its full signed audit JSON (provenance heads, taint
-              sources, request digest, released fields, and Ed25519 zone signature).
-            </p>
-
-            <div className="mt-3 max-h-[420px] space-y-2 overflow-y-auto pr-1">
-              {snapshot?.receipts.length ? (
-                snapshot.receipts.map((r) => (
-                  <div
-                    key={r.receiptId}
-                    className="rounded-lg border border-slate-800 bg-slate-950/80 p-2.5 text-xs"
-                  >
-                    <button
-                      onClick={() =>
-                        setExpandedReceiptId(expandedReceiptId === r.receiptId ? null : r.receiptId)
-                      }
-                      className="flex w-full items-center justify-between gap-2 text-left"
-                    >
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span
-                          className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${outcomeBadge(
-                            r.outcome,
-                          )}`}
-                        >
-                          {r.outcome}
-                        </span>
-                        <span className="font-mono text-[11px] text-slate-200">{r.ruleCode}</span>
-                        <span className="font-mono text-[10px] text-slate-400">
-                          {r.resourceKey} · integ:{r.effectiveInteg} · {r.mode}
-                        </span>
-                      </div>
-                      <span className="shrink-0 font-mono text-[10px] text-slate-500">
-                        {new Date(r.evaluatedAtMs).toLocaleTimeString()}
+                    <div className="flex items-baseline justify-between font-mono-code text-[11px] font-medium">
+                      <span>
+                        {handleCheck.handleId} → {handleCheck.ruleCode}
                       </span>
-                    </button>
-                    {expandedReceiptId === r.receiptId && (
-                      <pre className="mt-2 overflow-x-auto rounded bg-slate-900 p-2.5 font-mono text-[10px] text-slate-300">
-                        {JSON.stringify(r, null, 2)}
+                      <span className="tabular-nums">{formatTime(handleCheck.checkedAtMs)}</span>
+                    </div>
+                    <p className="mt-1">{handleCheck.reason}</p>
+                    {handleCheck.payload && (
+                      <pre className="font-mono-code mt-2.5 overflow-x-auto border border-[#BBF7D0] bg-white p-3 text-[11px] text-[#111210]">
+                        {JSON.stringify(handleCheck.payload, null, 2)}
                       </pre>
                     )}
                   </div>
-                ))
-              ) : (
-                <p className="rounded-lg border border-dashed border-slate-800 p-6 text-center text-xs text-slate-500">
-                  Every gate evaluation appends an Ed25519-signed receipt here.
-                </p>
-              )}
-            </div>
-          </div>
-        </section>
+                )}
 
-        {/* Real Harness MCP Bridge Strip */}
-        <section className="rounded-xl border border-slate-800 bg-slate-900/40 p-4 text-xs">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Terminal className="h-4 w-4 text-emerald-400" />
-              <h3 className="font-mono text-xs font-semibold uppercase tracking-wider text-slate-200">
-                Real Harness Mode: Claude Code (Work Zone) ↔ Gemini 4 Neon (Personal Zone)
-              </h3>
-            </div>
-            <a
-              href="https://github.com/namcios/wallcross"
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 font-mono text-[11px] text-emerald-300 hover:underline"
-            >
-              github.com/namcios/wallcross
-              <ExternalLink className="h-3 w-3" />
-            </a>
+                {snapshot?.handles.length ? (
+                  <div className="divide-y divide-[#E4E2DA] border-y border-[#E4E2DA]">
+                    {snapshot.handles.map((h) => (
+                      <div
+                        key={h.handleId}
+                        className="flex flex-wrap items-center justify-between gap-3 py-3 text-xs"
+                      >
+                        <div className="flex flex-wrap items-baseline gap-3 font-mono-code">
+                          <span className="font-medium text-[#111210]">{h.handleId}</span>
+                          <span className="text-[#5E5D56]">{h.resourceKey}</span>
+                          <span className="text-[11px] text-[#8C8A81]">root:{h.rootGrantId}</span>
+                        </div>
+                        <button
+                          disabled={busy !== null}
+                          onClick={() => handleReopen(h.handleId)}
+                          className="wc-btn border border-[#D8D5CC] bg-[#FAF9F5] px-3 py-1 font-mono-code text-[11px] text-[#111210] hover:border-[#111210] hover:bg-white"
+                        >
+                          Reopen (fresh server read)
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="py-4 text-center text-xs text-[#8C8A81]">
+                    No result handles issued yet. Run step 01 or issue an unrelated BETA handle
+                    first, then click Revoke Connection to test scoped handle revocation.
+                  </p>
+                )}
+
+                <p className="border-t border-[#E4E2DA] pt-3 text-[11px] leading-5 text-[#5E5D56]">
+                  <strong>Honest revocation scope:</strong> Revoking a root grant atomically kills
+                  attenuated child tokens and denies fresh server reads of prior handles. It cannot
+                  unsend bytes already copied to a remote screen or transcript—the signed receipts
+                  tab provides the exact blast-radius audit of what crossed and when.
+                </p>
+              </div>
+            )}
+
+            {inspectorTab === 'mcp' && (
+              <div className="grid gap-6 md:grid-cols-2">
+                <div>
+                  <p className="font-mono-code text-[11px] font-medium uppercase tracking-wider text-[#111210]">
+                    Work Zone · Claude Code (WALLCROSS_ZONE=private)
+                  </p>
+                  <p className="mt-1 text-xs leading-5 text-[#5E5D56]">
+                    Holds owning-zone credentials via external{' '}
+                    <code className="font-mono-code">WALLCROSS_CONFIG_PATH</code> outside the repo.
+                    Exposes <code className="font-mono-code">peer_inbox</code>,{' '}
+                    <code className="font-mono-code">peer_fulfill</code>, and{' '}
+                    <code className="font-mono-code">peer_revoke</code>.
+                  </p>
+                  <pre className="font-mono-code mt-3 overflow-x-auto border border-[#E4E2DA] bg-[#FAF9F5] p-3.5 text-[11px] leading-5 text-[#2A2A27]">{`{
+  "mcpServers": {
+    "wallcross-work": {
+      "command": "npx",
+      "args": ["tsx", "packages/mcp-bridge/src/server.ts"],
+      "env": {
+        "WALLCROSS_ZONE": "private",
+        "WALLCROSS_CONFIG_PATH": "~/.wallcross-private/work.json"
+      }
+    }
+  }
+}`}</pre>
+                </div>
+
+                <div>
+                  <p className="font-mono-code text-[11px] font-medium uppercase tracking-wider text-[#111210]">
+                    Personal Zone · Gemini 4 Neon (WALLCROSS_ZONE=public)
+                  </p>
+                  <p className="mt-1 text-xs leading-5 text-[#5E5D56]">
+                    Submits typed requests with runtime-signed provenance (or fail-closed{' '}
+                    <code className="font-mono-code">unknown</code>). Exposes{' '}
+                    <code className="font-mono-code">peer_request</code> and{' '}
+                    <code className="font-mono-code">peer_poll</code>.
+                  </p>
+                  <pre className="font-mono-code mt-3 overflow-x-auto border border-[#E4E2DA] bg-[#FAF9F5] p-3.5 text-[11px] leading-5 text-[#2A2A27]">{`{
+  "mcpServers": {
+    "wallcross-personal": {
+      "command": "npx",
+      "args": ["tsx", "packages/mcp-bridge/src/server.ts"],
+      "env": {
+        "WALLCROSS_ZONE": "public",
+        "WALLCROSS_MAILBOX_DIR": "~/.wallcross-mailbox"
+      }
+    }
+  }
+}`}</pre>
+                </div>
+              </div>
+            )}
           </div>
-          <p className="mt-1.5 text-slate-400">
-            The exact same pure <code className="text-slate-200">@wallcross/core</code> engine ships
-            with <code className="text-slate-200">@wallcross/mcp-bridge</code> (stdio MCP server +
-            filesystem mailbox + Claude Code <code className="text-slate-200">UserPromptSubmit</code>{' '}
-            / <code className="text-slate-200">PostToolUse</code> provenance hooks). Private keys &amp;
-            connectors load from <code className="text-slate-200">WALLCROSS_CONFIG_PATH</code>{' '}
-            outside the repo.
-          </p>
         </section>
       </main>
     </div>

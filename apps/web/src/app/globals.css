@@ -1,13 +1,77 @@
 @import "tailwindcss";
 
 :root {
-  color-scheme: dark;
+  --bg: #f7f6f2;
+  --surface: #ffffff;
+  --surface-subtle: #f2f0ea;
+  --ink: #111210;
+  --ink-muted: #5e5d56;
+  --ink-faint: #8c8a81;
+  --rule: #e4e2da;
+  --rule-strong: #cfccc2;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 body {
-  font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans), ui-sans-serif, -apple-system, BlinkMacSystemFont, sans-serif;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
 }
 
-code, pre, .font-mono {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+.font-serif-display {
+  font-family: var(--font-serif), Georgia, serif;
+}
+
+.font-mono-code {
+  font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.wc-btn {
+  transition:
+    transform 150ms var(--ease-out),
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease;
+}
+
+.wc-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.wc-reveal {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  transition:
+    opacity 200ms var(--ease-out),
+    transform 200ms var(--ease-out);
+}
+
+@starting-style {
+  .wc-reveal {
+    opacity: 0;
+    transform: translateY(4px) scale(0.99);
+  }
+}
+
+.vault-hatch {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    transparent,
+    transparent 6px,
+    rgba(17, 18, 16, 0.025) 6px,
+    rgba(17, 18, 16, 0.025) 7px
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wc-btn,
+  .wc-reveal {
+    transition: opacity 150ms ease;
+    transform: none !important;
+  }
 }
