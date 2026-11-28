@@ -1,18 +1,10 @@
 import type { Metadata } from 'next';
-import { IBM_Plex_Mono, Instrument_Serif, Inter } from 'next/font/google';
+import { IBM_Plex_Mono, Inter } from 'next/font/google';
 import './globals.css';
 
 const inter = Inter({
   subsets: ['latin'],
   variable: '--font-sans',
-  display: 'swap',
-});
-
-const instrumentSerif = Instrument_Serif({
-  subsets: ['latin'],
-  weight: '400',
-  style: ['normal', 'italic'],
-  variable: '--font-serif',
   display: 'swap',
 });
 
@@ -24,9 +16,9 @@ const ibmPlexMono = IBM_Plex_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'Wallcross — Information Barriers for AI Agents',
+  title: 'Wallcross | Information barriers for AI agents',
   description:
-    'Same token. Same call. Different origin. Different decision. Deterministic provenance release gates and atomic revocation across AI trust zones.',
+    'Cryptographic provenance release gates and atomic revocation between separated AI agent trust zones.',
 };
 
 export default function RootLayout({
@@ -35,10 +27,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html
-      lang="en"
-      className={`${inter.variable} ${instrumentSerif.variable} ${ibmPlexMono.variable}`}
-    >
+    <html lang="en" className={`${inter.variable} ${ibmPlexMono.variable}`}>
       <body className="min-h-screen bg-[#F7F6F2] text-[#111210] antialiased selection:bg-[#111210] selection:text-[#F7F6F2]">
         {children}
       </body>

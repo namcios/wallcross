@@ -21,10 +21,6 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
-.font-serif-display {
-  font-family: var(--font-serif), Georgia, serif;
-}
-
 .font-mono-code {
   font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
 }

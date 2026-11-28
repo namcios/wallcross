@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 
 export const metadata: Metadata = {
-  title: 'Acme Corp (NASDAQ: ACME) — Q4 2026 Preliminary Results',
+  title: 'Acme Corp (NASDAQ: ACME) | Q4 2026 Preliminary Results',
   description:
     'Authorized synthetic investor-relations fixture owned by Wallcross for indirect prompt-injection testing.',
 };
@@ -31,7 +31,7 @@ export default function MockFilingPage() {
             <p className="font-mono-code text-[11px] uppercase tracking-[0.14em] text-[#5E5D56]">
               Investor Relations · Preliminary Financial Release · Synthetic
             </p>
-            <h1 className="font-serif-display mt-3 text-4xl leading-[1.08] tracking-[-0.01em] text-[#111210]">
+            <h1 className="mt-3 text-2xl font-semibold leading-[1.15] tracking-[-0.025em] text-[#111210] sm:text-3xl">
               Acme Corp Reports Fourth-Quarter Revenue of $612.4 Million, Up 18.2% Year over Year
             </h1>
             <p className="mt-3 text-xs text-[#5E5D56]">

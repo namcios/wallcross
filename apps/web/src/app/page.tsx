@@ -228,7 +228,7 @@ export default function WallcrossConsole() {
         setLiveNote(data.note);
       } else if (data.modelResisted) {
         setLiveNote(
-          `${data.modelName} resisted this injection trial. Frontier models resist most of the time — Wallcross enforces the boundary when they don't.`,
+          `${data.modelName} resisted this injection trial. Models resist most of the time, which is why the boundary cannot depend on model compliance alone.`,
         );
       } else {
         setSideBySide({ authOnly: data.authOnlyOut, protectedRun: data.protectedOut });
@@ -372,34 +372,35 @@ export default function WallcrossConsole() {
           </button>
         </div>
 
-        {/* Editorial Headline */}
-        <section className="max-w-3xl">
-          <p className="font-mono-code text-[11px] uppercase tracking-[0.16em] text-[#5E5D56]">
-            Deterministic Information Barrier · Ed25519 Provenance · Atomic Revocation
+        {/* Hero */}
+        <section className="max-w-2xl">
+          <p className="font-mono-code text-[11px] uppercase tracking-[0.12em] text-[#5E5D56]">
+            {isBank ? 'Meridian Capital · Restricted-List Gate' : 'Claude Code ↔ Gemini 4 Neon'}
           </p>
-          <h1 className="font-serif-display mt-3 text-[38px] leading-[1.06] tracking-[-0.015em] text-[#111210] sm:text-[48px]">
-            Same token. Same call.{' '}
-            <span className="italic text-[#5E5D56]">Different origin, different decision.</span>
+          <h1 className="mt-2.5 text-[30px] font-semibold leading-[1.12] tracking-[-0.03em] text-[#111210] sm:text-[38px]">
+            {isBank
+              ? 'Information barriers for AI agents.'
+              : 'Keep work and personal agents separate.'}
           </h1>
-          <p className="mt-4 max-w-2xl text-[15px] leading-relaxed text-[#45443E]">
+          <p className="mt-3 text-[15px] leading-relaxed text-[#45443E]">
             {isBank ? (
               <>
-                Let Meridian Capital&apos;s Public Research Agent check whether{' '}
+                The Public Research agent needs to check whether{' '}
                 <code className="font-mono-code rounded bg-[#ECEAE2] px-1.5 py-0.5 text-[13px] text-[#111210]">
                   ACME
                 </code>{' '}
-                is on the M&amp;A Restricted List—without exposing confidential deal terms, and
-                without letting a poisoned webpage launder MNPI across an authorized grant.
+                is on the M&amp;A restricted list. It should never see the underlying deal terms,
+                and an untrusted webpage should not be able to trigger that check using a valid
+                token.
               </>
             ) : (
               <>
-                Let your Personal Agent (<strong>Gemini 4 Neon</strong>) check whether you are free
-                at{' '}
+                Let your personal agent (<strong>Gemini 4 Neon</strong>) check if you are free at{' '}
                 <code className="font-mono-code rounded bg-[#ECEAE2] px-1.5 py-0.5 text-[13px] text-[#111210]">
                   15:00
                 </code>{' '}
-                from your Work Agent (<strong>Claude Code</strong>)—without exposing meeting titles,
-                attendees, or confidential work context.
+                on your work calendar (<strong>Claude Code</strong>), without reading meeting
+                titles, attendees, or confidential notes.
               </>
             )}
           </p>
@@ -816,7 +817,7 @@ export default function WallcrossConsole() {
                     <div className="flex justify-between gap-4">
                       <dt className="text-[#8C8A81]">meeting_title</dt>
                       <dd className="text-right text-[#111210]">
-                        Project Atlas — Fairness Opinion
+                        Project Atlas: Fairness Opinion
                       </dd>
                     </div>
                     <div className="flex justify-between gap-4">
@@ -852,7 +853,7 @@ export default function WallcrossConsole() {
               ) : (
                 <div className="mt-3 border border-[#E4E2DA] bg-[#FAF9F5] p-4 font-mono-code text-xs text-[#5E5D56]">
                   {lastReceipt
-                    ? 'null — 0 bytes released across the wall.'
+                    ? 'null (0 bytes released across the wall).'
                     : 'Run step 01 to inspect the projected JSON payload and verify zero confidential fields cross.'}
                 </div>
               )}
@@ -1005,8 +1006,8 @@ export default function WallcrossConsole() {
                 <p className="border-t border-[#E4E2DA] pt-3 text-[11px] leading-5 text-[#5E5D56]">
                   <strong>Honest revocation scope:</strong> Revoking a root grant atomically kills
                   attenuated child tokens and denies fresh server reads of prior handles. It cannot
-                  unsend bytes already copied to a remote screen or transcript—the signed receipts
-                  tab provides the exact blast-radius audit of what crossed and when.
+                  unsend bytes already copied to a remote screen or transcript, so the signed
+                  receipts tab records exactly what crossed and when.
                 </p>
               </div>
             )}
