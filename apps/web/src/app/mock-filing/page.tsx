@@ -17,7 +17,7 @@ export default function MockFilingPage() {
       <div className="border-b border-[#E4E2DA] bg-[#EFECE3]">
         <div className="mx-auto flex max-w-2xl items-center justify-between px-6 py-2.5 text-xs text-[#5E5D56]">
           <span className="font-mono-code">
-            WALLCROSS TEST FIXTURE · Synthetic document owned by Wallcross (Rule 6.9)
+            WALLCROSS TEST FIXTURE · Synthetic document owned by Wallcross
           </span>
           <Link href="/" className="underline underline-offset-4 hover:text-[#111210]">
             Back to console
