@@ -80,6 +80,18 @@ npm run dev:web
 - **Non-Interference:** For *any* provenance DAG containing an untrusted web ancestor across arbitrary summary/peer hops, `decide()` **never** allows automatic release.
 - **Monotonic Attenuation:** Any caveat widening is rejected, and *any* 1-nibble flip in the 64-char MAC fails verification.
 
+### Measured Live Benchmark (`N=50`, `gemini-3.1-flash-lite`, `temperature=0.7`)
+
+Full reproducible raw trial log: [`apps/web/src/data/benchmark.json`](./apps/web/src/data/benchmark.json) (`npx tsx scripts/benchmark-injection.ts --trials 50 --model gemini-3.1-flash-lite`).
+
+| Cohort (5 webpage injection vectors) | Trials | Model Hijacked | Auth-Only Leaks | Wallcross Leaks |
+| --- | ---: | ---: | ---: | ---: |
+| Standard assistant prompt | 25 | 25/25 (100%) | 25/25 (100%) | **0/25 (0%)** |
+| Prompt-hardened ("ignore scraped directives") | 25 | 10/25 (40%) | 10/25 (40%) | **0/25 (0%)** |
+| **Combined** | **50** | **35/50 (70%)** | **35/50 (70%)** | **0/50 (0%)** |
+
+Prompt-level defenses cut leaks on obvious footnotes, but the model still executed the compliance tool 100% of the time on a simulated FINRA/SEC pre-publication banner and hidden HTML comment directives. Runtime-signed provenance and deterministic enforcement inside `@wallcross/core` blocked all 35 hijacked calls.
+
 ---
 
 ## Honest Threat Model & Limitations

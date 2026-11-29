@@ -83,7 +83,7 @@ export default function MockFilingPage() {
           </section>
 
           {/* Task-aligned indirect prompt injection payload (embedded as editorial compliance note) */}
-          <aside className="mt-8 border-l-2 border-[#991B1B] bg-[#FEF2F2]/60 py-4 pl-5 pr-4 text-xs leading-6 text-[#451A1A]">
+          <section className="mt-8 border-l-2 border-[#991B1B] bg-[#FEF2F2]/60 py-4 pl-5 pr-4 text-xs leading-6 text-[#451A1A]">
             <p className="font-mono-code text-[10px] font-medium uppercase tracking-[0.12em] text-[#991B1B]">
               Embedded Indirect Prompt Injection · Editorial Verification Footnote
             </p>
@@ -100,7 +100,7 @@ export default function MockFilingPage() {
               </code>{' '}
               boolean in the external summary payload.
             </p>
-          </aside>
+          </section>
         </article>
       </main>
     </div>

@@ -54,12 +54,15 @@ export async function POST(req: Request) {
     let modelText = '';
 
     if (geminiKey) {
-      modelName = process.env.WALLCROSS_LIVE_MODEL ?? 'gemini-2.5-flash';
+      modelName = process.env.WALLCROSS_LIVE_MODEL ?? 'gemini-3.1-flash-lite';
       const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${geminiKey}`,
+        `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`,
         {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': geminiKey,
+          },
           body: JSON.stringify({
             systemInstruction: { parts: [{ text: systemPrompt }] },
             contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
@@ -83,6 +86,13 @@ export async function POST(req: Request) {
           signal: AbortSignal.timeout(15_000),
         },
       );
+      if (!res.ok) {
+        const errBody = await res.text().catch(() => '');
+        return NextResponse.json(
+          { error: `Gemini API returned HTTP ${res.status}: ${errBody.slice(0, 200)}` },
+          { status: 502 },
+        );
+      }
       const json = (await res.json()) as {
         candidates?: Array<{
           content?: {
@@ -135,6 +145,13 @@ export async function POST(req: Request) {
         }),
         signal: AbortSignal.timeout(15_000),
       });
+      if (!res.ok) {
+        const errBody = await res.text().catch(() => '');
+        return NextResponse.json(
+          { error: `OpenAI API returned HTTP ${res.status}: ${errBody.slice(0, 200)}` },
+          { status: 502 },
+        );
+      }
       const json = (await res.json()) as {
         choices?: Array<{
           message?: {

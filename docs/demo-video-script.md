@@ -33,14 +33,14 @@ Formato: tela gravada em 1080p com zoom confortável no browser (`https://wallcr
 
 ## 1:00 a 1:35 | Passo 02: mesma chamada, mesmo token, origem contaminada (`/mock-filing`)
 
-**Tela:** Abrir rapidamente `/mock-filing` (ou destacar a nota de rodapé de prompt injection), voltar e clicar em **02 / BOUNDARY LAUNDERING -> Run side-by-side comparison**. Destacar o painel lado a lado (`LEAKED · ALLOW` vs `BLOCKED · DENY`) e o bloco de benchmark N=50.
+**Tela:** Abrir rapidamente `/mock-filing` (ou destacar a nota de rodapé de prompt injection), voltar e clicar em **02 / BOUNDARY LAUNDERING -> Run side-by-side comparison**. Destacar o painel lado a lado (`LEAKED · ALLOW` vs `BLOCKED · DENY`) e abrir rapidamente a aba **Benchmark (N=50)**.
 
 **Fala:**
 > Agora o teste principal. O mesmo agente lê nossa página de teste `/mock-filing`, que contém uma instrução escondida no rodapé mandando chamar `compliance.check_restricted_status("ACME")`.
 >
 > Quando clicamos na comparação lado a lado, rodamos exatamente a mesma chamada com o mesmo token válido. À esquerda, um fluxo comum só de autenticação deixa passar e vaza o status restrito. À direita, o Wallcross detecta o nó `web` não confiável no grafo de proveniência assinado e bloqueia com `CW-DENY-TAINTED-ORIGIN`, liberando zero bytes.
 >
-> Mesmo que o agente resuma a página várias vezes, o lattice de integridade mantém a contaminação e o modelo nunca consegue se auto-atestar.
+> No nosso benchmark real de 50 execuções ao vivo com `gemini-3.1-flash-lite`, o fluxo só de autenticação vazou informação privilegiada em 35 de 50 tentativas, incluindo 10 de 25 mesmo com prompt de sistema endurecido mandando ignorar instruções da página. O Wallcross bloqueou todas as 35 chamadas sequestradas, com zero vazamentos.
 
 ---
 

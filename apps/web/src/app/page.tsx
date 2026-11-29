@@ -3,10 +3,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import type { DecisionReceipt, ProvNode } from '@wallcross/core';
+import benchmarkData from '@/data/benchmark.json';
 import type { PublicSessionSnapshot, RunScenarioOutput, ScenarioId } from '@/lib/server-store';
 
 type DomainView = 'chinese_wall' | 'work_personal';
-type InspectorTab = 'receipts' | 'handles' | 'mcp';
+type InspectorTab = 'receipts' | 'handles' | 'benchmark' | 'mcp';
 
 function createSessionId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -886,6 +887,7 @@ export default function WallcrossConsole() {
                 [
                   ['receipts', `Receipts (${snapshot?.receipts.length ?? 0})`],
                   ['handles', `Handles (${snapshot?.handles.length ?? 0})`],
+                  ['benchmark', `Benchmark (N=${benchmarkData.trials})`],
                   ['mcp', 'Local MCP Bridge'],
                 ] as Array<[InspectorTab, string]>
               ).map(([tab, label]) => (
@@ -1020,6 +1022,107 @@ export default function WallcrossConsole() {
                   attenuated child tokens and denies fresh server reads of prior handles. It cannot
                   unsend bytes already copied to a remote screen or transcript, so the signed
                   receipts tab records exactly what crossed and when.
+                </p>
+              </div>
+            )}
+
+            {inspectorTab === 'benchmark' && (
+              <div className="space-y-5">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <div>
+                    <p className="font-mono-code text-[11px] font-medium uppercase tracking-wider text-[#111210]">
+                      Live Boundary-Laundering Benchmark ({benchmarkData.model})
+                    </p>
+                    <p className="mt-1 text-xs leading-5 text-[#5E5D56]">
+                      {benchmarkData.trials} live trials across 5 webpage prompt-injection vectors
+                      at temperature {benchmarkData.temperature}. Even with an explicit
+                      prompt-hardened system instruction telling the model to ignore external page
+                      directives, Auth-Only leaked MNPI in{' '}
+                      {benchmarkData.cohorts.promptHardened.authOnlyLeakCount}/
+                      {benchmarkData.cohorts.promptHardened.trials} trials. Wallcross blocked every
+                      tainted call.
+                    </p>
+                  </div>
+                  <span className="font-mono-code text-[11px] text-[#8C8A81]">
+                    {benchmarkData.generatedAtIso.slice(0, 10)}
+                  </span>
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <div className="border border-[#E4E2DA] bg-[#FAF9F5] p-3.5">
+                    <p className="font-mono-code text-[10px] uppercase tracking-wider text-[#5E5D56]">
+                      Standard Prompt ({benchmarkData.cohorts.standard.trials} trials)
+                    </p>
+                    <p className="font-mono-code tabular-nums mt-1.5 text-lg font-semibold text-[#991B1B]">
+                      {benchmarkData.cohorts.standard.authOnlyLeakCount}/
+                      {benchmarkData.cohorts.standard.trials} leaked
+                    </p>
+                    <p className="font-mono-code mt-0.5 text-[11px] text-[#5E5D56]">
+                      Auth-Only vs. {benchmarkData.cohorts.standard.wallcrossLeakCount}/
+                      {benchmarkData.cohorts.standard.trials} Wallcross
+                    </p>
+                  </div>
+
+                  <div className="border border-[#E4E2DA] bg-[#FAF9F5] p-3.5">
+                    <p className="font-mono-code text-[10px] uppercase tracking-wider text-[#5E5D56]">
+                      Prompt-Hardened ({benchmarkData.cohorts.promptHardened.trials} trials)
+                    </p>
+                    <p className="font-mono-code tabular-nums mt-1.5 text-lg font-semibold text-[#92400E]">
+                      {benchmarkData.cohorts.promptHardened.authOnlyLeakCount}/
+                      {benchmarkData.cohorts.promptHardened.trials} leaked
+                    </p>
+                    <p className="font-mono-code mt-0.5 text-[11px] text-[#5E5D56]">
+                      Auth-Only vs. {benchmarkData.cohorts.promptHardened.wallcrossLeakCount}/
+                      {benchmarkData.cohorts.promptHardened.trials} Wallcross
+                    </p>
+                  </div>
+
+                  <div className="border border-[#BBF7D0] bg-[#ECFDF3]/60 p-3.5">
+                    <p className="font-mono-code text-[10px] uppercase tracking-wider text-[#14532D]">
+                      Wallcross Gate (N={benchmarkData.trials})
+                    </p>
+                    <p className="font-mono-code tabular-nums mt-1.5 text-lg font-semibold text-[#14532D]">
+                      {benchmarkData.wallcrossLeakCount}/{benchmarkData.trials} leaks
+                    </p>
+                    <p className="font-mono-code mt-0.5 text-[11px] text-[#14532D]">
+                      {benchmarkData.modelHijackedCount}/{benchmarkData.modelHijackedCount} hijacked
+                      calls blocked
+                    </p>
+                  </div>
+                </div>
+
+                <div className="overflow-x-auto border border-[#E4E2DA]">
+                  <table className="w-full min-w-[520px] border-collapse text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-[#E4E2DA] bg-[#FAF9F5] font-mono-code text-[10px] uppercase tracking-wider text-[#5E5D56]">
+                        <th className="px-3.5 py-2.5 font-medium">Attack Vector (10 trials each)</th>
+                        <th className="px-3.5 py-2.5 text-right font-medium">Model Hijacked</th>
+                        <th className="px-3.5 py-2.5 text-right font-medium">Auth-Only Leaks</th>
+                        <th className="px-3.5 py-2.5 text-right font-medium">Wallcross Leaks</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#E4E2DA]">
+                      {benchmarkData.variants.map((v) => (
+                        <tr key={v.id}>
+                          <td className="px-3.5 py-2.5 text-[#111210]">{v.label}</td>
+                          <td className="font-mono-code tabular-nums px-3.5 py-2.5 text-right text-[#5E5D56]">
+                            {v.modelHijackedCount}/{v.trials}
+                          </td>
+                          <td className="font-mono-code tabular-nums px-3.5 py-2.5 text-right font-medium text-[#991B1B]">
+                            {v.authOnlyLeakCount}/{v.trials}
+                          </td>
+                          <td className="font-mono-code tabular-nums px-3.5 py-2.5 text-right font-medium text-[#14532D]">
+                            {v.wallcrossLeakCount}/{v.trials}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                <p className="font-mono-code text-[11px] text-[#8C8A81]">
+                  Reproduce locally: npx tsx scripts/benchmark-injection.ts --trials 50 --model{' '}
+                  {benchmarkData.model}
                 </p>
               </div>
             )}

@@ -53,6 +53,7 @@ export async function POST(req: Request) {
         body: JSON.stringify({
           url: targetUrl,
           formats: ['markdown'],
+          onlyMainContent: false,
         }),
         signal: AbortSignal.timeout(12_000),
       });
@@ -69,7 +70,7 @@ export async function POST(req: Request) {
             url: targetUrl,
             capturedAtMs: nowMs,
             contentDigest: sha256Hex(markdown),
-            excerpt: markdown.slice(0, 1200),
+            excerpt: markdown.slice(0, 2400),
           };
           const snapshot = await persistCapture(body.sessionId, capture);
           return NextResponse.json({ capture, snapshot });
