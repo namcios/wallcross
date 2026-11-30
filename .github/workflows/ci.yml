@@ -19,3 +19,8 @@ jobs:
       - run: npm run test:all
       - run: npm run typecheck
       - run: npm run build:web
+      - name: Typecheck Cloudflare Durable Object worker
+        working-directory: services/cf-state
+        run: |
+          npm ci
+          npx tsc --noEmit

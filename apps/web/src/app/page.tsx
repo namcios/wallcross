@@ -491,8 +491,9 @@ export default function WallcrossConsole() {
                   Revoke primary grant, keep unrelated grant alive
                 </p>
                 <p className="mt-1 text-xs leading-5 text-[#5E5D56]">
-                  Fresh server reads on revoked handles fail immediately while an unrelated BETA
-                  handle stays readable.
+                  {isBank
+                    ? 'Fresh server reads on revoked handles fail immediately while an unrelated BETA handle stays readable.'
+                    : 'Fresh server reads on revoked primary handles fail immediately while an unrelated scoped grant stays readable.'}
                 </p>
               </div>
               <div className="mt-4 flex flex-wrap items-center gap-3">
@@ -508,7 +509,7 @@ export default function WallcrossConsole() {
                   onClick={() => executeScenario('unrelated_beta', true, 3)}
                   className="wc-btn font-mono-code text-[11px] text-[#5E5D56] underline decoration-[#CFCCC2] underline-offset-4 hover:text-[#111210] disabled:opacity-40"
                 >
-                  Issue BETA handle
+                  {isBank ? 'Issue BETA handle' : 'Issue unrelated handle'}
                 </button>
               </div>
             </div>
@@ -562,9 +563,7 @@ export default function WallcrossConsole() {
                     <span>
                       {snapshot.backendMode === 'cloudflare_do_sqlite'
                         ? 'Durable Object SQLite'
-                        : snapshot.backendMode === 'convex_occ'
-                          ? 'Convex OCC'
-                          : 'Local store'}
+                        : 'Local store'}
                     </span>
                   </>
                 )}

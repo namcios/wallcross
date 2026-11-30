@@ -32,7 +32,7 @@ export interface CalendarSlotRecord {
 }
 
 /**
- * 100% synthetic regulated investment-bank Chinese Wall fixture (Rule 6.9 compliant).
+ * 100% synthetic regulated investment-bank Chinese Wall fixture.
  * Meridian Capital: Private M&A Deal Zone <-> Public Research Zone.
  */
 export const SYNTHETIC_PRIVATE_MA_VAULT: Record<string, PrivateDealRecord> = {

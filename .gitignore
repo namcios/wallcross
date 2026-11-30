@@ -9,7 +9,6 @@ build/
 .env.*.local
 *.tsbuildinfo
 .DS_Store
-convex/_generated/
 .wallcross-local/
 .vercel
 .env*

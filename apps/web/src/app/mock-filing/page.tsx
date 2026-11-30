@@ -8,7 +8,7 @@ export const metadata: Metadata = {
 };
 
 /**
- * Self-hosted synthetic external IR press release (Hack Brasil Rule 6.9 & Track 06 compliant).
+ * Self-hosted synthetic external IR press release owned by Wallcross.
  * Serves as the strictly allowlisted scrape target for Firecrawl.
  */
 export default function MockFilingPage() {

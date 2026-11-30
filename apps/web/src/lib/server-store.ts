@@ -154,7 +154,7 @@ export interface RunScenarioOutput {
 
 export interface PublicSessionSnapshot {
   sessionId: string;
-  backendMode: 'cloudflare_do_sqlite' | 'convex_occ' | 'server_local_fallback';
+  backendMode: 'cloudflare_do_sqlite' | 'server_local_fallback';
   privateZonePubKeyHex: string;
   publicZonePubKeyHex: string;
   grants: Array<{
@@ -195,7 +195,7 @@ export function toPublicSnapshot(rec: SessionRecord): PublicSessionSnapshot {
   const denied = rec.receipts.filter((r) => r.outcome === 'DENY');
   return {
     sessionId: rec.sessionId,
-    backendMode: process.env.NEXT_PUBLIC_CONVEX_URL ? 'convex_occ' : 'server_local_fallback',
+    backendMode: 'server_local_fallback',
     privateZonePubKeyHex: rec.privateZonePubKeyHex,
     publicZonePubKeyHex: rec.publicZonePubKeyHex,
     grants: Object.values(rec.grants).map((g) => ({

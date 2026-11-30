@@ -27,9 +27,8 @@ async function persistCapture(
 }
 
 /**
- * Strictly allowlisted live Firecrawl scrape targeting ONLY our own `/mock-filing` page
- * (Hack Brasil Track 06 & Rule 6.9 compliant). Gracefully falls back to the labeled saved
- * capture if FIRECRAWL_API_KEY is unset or unreachable.
+ * Strictly allowlisted live Firecrawl scrape targeting ONLY our own `/mock-filing` page.
+ * Gracefully falls back to the labeled saved capture if FIRECRAWL_API_KEY is unset or unreachable.
  */
 export async function POST(req: Request) {
   const nowMs = Date.now();
