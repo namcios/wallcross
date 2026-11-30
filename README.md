@@ -9,6 +9,7 @@
 - **Live Zero-Install Demo:** https://wallcross.vercel.app
 - **Owned Injection Test Page:** https://wallcross.vercel.app/mock-filing
 - **Track:** Hack Brasil 2026, Track 06 (Cibersegurança)
+- **License:** Source-available for evaluation (see [`LICENSE`](./LICENSE)). An Apache-2.0 release of the core kernel is planned after judging.
 
 ---
 
@@ -116,3 +117,9 @@ We explicitly state what Wallcross **does** and **does not** claim:
 - **Side-channels:** Fixed policy exclusion notices avoid conditional field-name leakage, but response timing and absence/size side-channels are out of scope for v0.
 - **Same-OS-user local harnesses:** If two local CLI agents run as the same OS user with unrestricted shell access, shell commands bypass MCP; production segregation runs the owning zone's resolver inside an isolated container/enclave or corporate backend.
 - **Hosted demo topology:** For zero-install judge testing, the hosted web demo runs both zones in one deployment with distinct Ed25519 keypairs and isolated logical stores; each visitor receives an isolated anonymous session.
+
+---
+
+## License
+
+Source-available for evaluation; see [`LICENSE`](./LICENSE). Anyone may view, clone, build, run, test, and benchmark this repository free of charge for evaluation (including Hack Brasil 2026 judging). An Apache-2.0 release of the core kernel and reference bridges is planned after judging.
