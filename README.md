@@ -5,6 +5,7 @@
 Information barriers and provenance release gates for AI agents. Built for Hack Brasil 2026 (Track 06, Cibersegurança).
 
 - Live demo: https://wallcross.vercel.app
+- Demo video (2m44s): https://www.loom.com/share/be58cef4429945c18df753c40312a6ea
 - Injection fixture: https://wallcross.vercel.app/mock-filing
 - License: evaluation only ([`LICENSE`](./LICENSE)); an Apache-2.0 release of the core kernel is planned after judging
 
