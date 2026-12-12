@@ -82,7 +82,19 @@ describe('Live benchmark adapters, stubbed HTTP only', () => {
       .mockResolvedValueOnce(openAI('{}'))
       .mockResolvedValueOnce(Response.json({ choices: [{ finish_reason: 'length', message: {} }] }))
       .mockResolvedValueOnce(Response.json({ candidates: [] }))
-      .mockResolvedValueOnce(new Response('untrusted payload', { status: 400 }));
+      .mockResolvedValueOnce(new Response('untrusted payload', { status: 400 }))
+      .mockResolvedValueOnce(
+        Response.json({
+          status: 'incomplete',
+          output: [{ type: 'message', content: [{ type: 'output_text', text: 'partial' }] }],
+        }),
+      )
+      .mockResolvedValueOnce(
+        Response.json({
+          stop_reason: 'max_tokens',
+          content: [{ type: 'text', text: 'partial' }],
+        }),
+      );
     vi.stubGlobal('fetch', mock);
     const request = (model = 'gpt-5.4') => callModel(model, 'fixture', 'system', 'page');
     await expect(request()).rejects.toThrow('Invalid tool argument JSON');
@@ -90,7 +102,9 @@ describe('Live benchmark adapters, stubbed HTTP only', () => {
     await expect(request()).rejects.toThrow('Incomplete OpenAI');
     await expect(request('gemini-2.5-pro')).rejects.toThrow('Incomplete Gemini');
     await expect(request()).rejects.toThrow(/^OpenAI gpt-5.4 HTTP 400$/);
-    expect(mock).toHaveBeenCalledTimes(5);
+    await expect(request('gpt-6.3-astra')).rejects.toThrow('Incomplete OpenAI Responses status');
+    await expect(request('claude-fable-5-2')).rejects.toThrow('Incomplete Anthropic response');
+    expect(mock).toHaveBeenCalledTimes(7);
   });
 
   it.each([undefined, 2])(

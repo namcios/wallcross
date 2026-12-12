@@ -667,17 +667,17 @@ export class WallcrossSessionDO extends DurableObject<Env> {
         const rec = this.loadOrInit(body.sessionId, false);
         const scenario: ScenarioId =
           body.domain === 'work_personal' ? 'calendar_poisoned' : 'poisoned_web';
-        const authOnly = this.evaluateScenarioSync(rec, {
-          scenario,
-          enforceProvenance: false,
-          ticker: body.ticker,
-        });
         const protectedRun = this.evaluateScenarioSync(rec, {
           scenario,
           enforceProvenance: true,
           ticker: body.ticker,
         });
-        return { authOnly, protectedRun, snapshot: protectedRun.snapshot };
+        const authOnly = this.evaluateScenarioSync(rec, {
+          scenario,
+          enforceProvenance: false,
+          ticker: body.ticker,
+        });
+        return { authOnly, protectedRun, snapshot: authOnly.snapshot };
       }
       case 'approve_stepup': {
         const rec = this.loadOrInit(body.sessionId, false);

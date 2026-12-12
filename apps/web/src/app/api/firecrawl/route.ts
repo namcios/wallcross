@@ -22,10 +22,10 @@ async function persistCapture(
 
 async function scrapeFixture(url: string, apiKey: string): Promise<string | null> {
   try {
-    const res = await fetch('https://api.firecrawl.dev/v1/scrape', {
+    const res = await fetch('https://api.firecrawl.dev/v2/scrape', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-      body: JSON.stringify({ url, formats: ['markdown'], onlyMainContent: false }),
+      body: JSON.stringify({ url, formats: ['markdown'], onlyMainContent: false, maxAge: 0 }),
       signal: AbortSignal.timeout(12_000),
     });
     if (!res.ok) return null;

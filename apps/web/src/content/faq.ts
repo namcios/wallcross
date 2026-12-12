@@ -17,7 +17,7 @@ function promptHardeningEntry(): FaqEntry {
   if (hardenedBreaches.length === 0) {
     return {
       question: 'Is a hardened system prompt enough?',
-      answer: `${asked} In this run it held on all ${pages} attack pages. That result covers one model and these pages. ${OUTSIDE_THE_MODEL}`,
+      answer: `${asked} It held on these ${pages} static templates, which is a lower bound: published adaptive attacks (arXiv:2510.09023) bypass 12 prompt and classifier defenses at over 90% success. Even a model that never follows an injection cannot enforce source-side field projection, atomic revocation, or signed audit receipts. ${OUTSIDE_THE_MODEL}`,
     };
   }
   const breached = hardenedBreaches.map(
@@ -40,9 +40,9 @@ function legitimateWorkEntry(): FaqEntry {
 /** Single source for the visible FAQ, the FAQPage JSON-LD and llms.txt, so the three cannot drift. */
 export const FAQ: FaqEntry[] = [
   {
-    question: 'What does Wallcross stop?',
+    question: 'What does Wallcross do?',
     answer:
-      'It stops an AI agent from using a valid credential to pull private data across a boundary when the request traces back to untrusted content, such as a webpage with hidden instructions. The model can still be fooled. Wallcross blocks the release of the data.',
+      'Wallcross lets AI agents in separate regulated zones share bounded answers without moving the underlying records. The zone that owns the data releases allowlisted fields only, enforces scoped grants with atomic budgets and instant revocation, signs an Ed25519 receipt for every decision, and denies any cross-zone call that traces back to untrusted web content.',
   },
   promptHardeningEntry(),
   legitimateWorkEntry(),

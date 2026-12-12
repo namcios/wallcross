@@ -30,19 +30,19 @@ export const POST = guardedPost('wallcross', parseWallcrossRequest, async (comma
       });
     case 'run_side_by_side': {
       const scenario = command.domain === 'work_personal' ? 'calendar_poisoned' : 'poisoned_web';
-      const authOnly = runScenario({
-        sessionId,
-        scenario,
-        enforceProvenance: false,
-        ticker: command.ticker,
-      });
       const protectedRun = runScenario({
         sessionId,
         scenario,
         enforceProvenance: true,
         ticker: command.ticker,
       });
-      return { authOnly, protectedRun, snapshot: protectedRun.snapshot };
+      const authOnly = runScenario({
+        sessionId,
+        scenario,
+        enforceProvenance: false,
+        ticker: command.ticker,
+      });
+      return { authOnly, protectedRun, snapshot: authOnly.snapshot };
     }
     case 'approve_stepup':
       return { snapshot: approveSessionStepUp(command) };

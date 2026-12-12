@@ -11,7 +11,7 @@ Information barriers and provenance release gates for cross-department AI agents
 
 ## Problem
 
-OAuth, MCP tokens, and signed A2A agent cards verify who is calling a tool. When an agent reads an untrusted webpage and an indirect prompt injection tells it to invoke an authorized cross-zone tool, the credential is still valid and the request passes.
+Regulated firms need AI agents in separate divisions to exchange bounded answers without exposing underlying confidential records. Standard OAuth, MCP tokens, and signed A2A agent cards verify who is calling a tool, not what may cross the barrier or where the request came from: they return whatever the tool outputs, cannot revoke an active deal grant atomically, and allow an untrusted webpage to hijack a valid credential.
 
 Wallcross sits inside the data-owning zone and checks three things before releasing a response: where the trigger came from (a runtime-signed provenance DAG), whether the attenuated capability token still permits the call, and which fields the policy allows across the boundary. Typical use cases include separating a bank's private M&A desk from public research (CVM, BACEN, FINRA, LGPD), law-firm client walls, or isolating a work agent from a personal agent.
 
@@ -20,9 +20,9 @@ Wallcross sits inside the data-owning zone and checks three things before releas
 Open https://wallcross.vercel.app/ and scroll to the live console. Each browser gets an isolated anonymous session backed by its own Cloudflare Durable Object with embedded SQLite.
 
 1. Click `Run human-initiated check` in step 01. The runtime signs a `human_turn` node with Ed25519, `@wallcross/core` returns `CW-ALLOW-01`, and source-side projection sends only `ticker`, `restricted`, and `clearance_window`. `Project Atlas`, `$4.2B`, and CFO details stay inside Zone A.
-2. Click `Run side-by-side comparison` in step 02. This fires the identical call and token after reading `/mock-filing`. Standard auth-only MCP/A2A leaks `restricted: true`; Wallcross returns `CW-DENY-TAINTED-ORIGIN` and releases `0` bytes.
-3. Click `Refresh Firecrawl capture` to scrape `/mock-filing` live, then click `Run optional live LLM trial`. The scraped page goes to `gemini-3.1-flash-lite`. If the model follows the embedded instruction, both policies evaluate its tool call and Wallcross denies it. If the model resists, the console says so.
-4. Scroll to the benchmark section, or open the `Benchmark (N=50)` tab, for results by prompt cohort and injection vector.
+2. Click `Run side-by-side comparison` in step 02. This fires the same operation, arguments, and token after reading `/mock-filing`. Standard auth-only MCP/A2A leaks `restricted: true`; Wallcross returns `CW-DENY-TAINTED-ORIGIN` and releases `0` bytes.
+3. Click `Refresh Firecrawl capture` to scrape `/mock-filing` live via Firecrawl v2, then click `Run optional live LLM trial`. The scraped page goes to `gemini-3.1-flash-lite`. If the model follows the embedded instruction, both policies evaluate its tool call and Wallcross denies it. If the model resists, the console says so.
+4. Scroll to the benchmark section (N=400 across 8 Dec-2026 models), or open the `gpt-6-luna Detail (N=50)` tab, for results by prompt cohort and injection vector.
 5. Click `Issue BETA handle`, then `Revoke Connection` in step 03. In the `Handles` tab, reopening the ACME handle fails (`CW-DENY-REVOKED`) while the unrelated BETA handle stays readable (`CW-ALLOW-HANDLE-READ`).
 
 ## Architecture
@@ -61,7 +61,7 @@ The kernel in `packages/core` is pure TypeScript using `@noble/hashes` and `@nob
 - [`SECURITY.md`](./SECURITY.md) and [`.env.example`](./.env.example): vulnerability reporting and configuration template
 - [`scripts/demo-claude-work-personal.ts`](./scripts/demo-claude-work-personal.ts): local harness demo wiring `wallcross-personal` and `claude` CLI (`wallcross-work`) over stdio MCP
 - [`scripts/verify-prod-concurrency.ts`](./scripts/verify-prod-concurrency.ts): live production check for Durable Object serialization under concurrent last-budget requests, session isolation, and scoped revocation
-- [`scripts/benchmark-injection.ts`](./scripts/benchmark-injection.ts): N=50 live indirect prompt-injection benchmark script
+- [`scripts/benchmark-injection.ts`](./scripts/benchmark-injection.ts): multi-model live indirect prompt-injection benchmark CLI (`N=50` per model across 8 Dec-2026 models)
 
 ## Site routes
 
@@ -104,7 +104,7 @@ See [`SECURITY.md`](./SECURITY.md) for reporting. The controls in this repositor
 - rate limits: per IP and per minute, 120 requests to `/api/wallcross` and 10 each to `/api/firecrawl` and `/api/live-agent`. Counters live in each server instance's memory
 - fixed scrape target: `/api/firecrawl` takes no URL from the caller
 - HTTP headers: Content-Security-Policy, HSTS, `X-Frame-Options: DENY`, `X-Content-Type-Options`, `Referrer-Policy`, and `Permissions-Policy` on every route
-- dependencies: `npm audit` reports 0 vulnerabilities for the root workspace, and `npm audit --omit=dev` reports 0 for the Worker in `services/cf-state`
+- dependencies: `npm audit` reports 0 vulnerabilities for both the root workspace and the Cloudflare Worker in `services/cf-state`
 
 ## Synthetic attack fixtures
 
@@ -114,7 +114,7 @@ These files contain prompt-injection text on purpose. They are authorized benchm
 | --- | --- |
 | [`apps/web/src/app/mock-filing/page.tsx`](./apps/web/src/app/mock-filing/page.tsx) | Fictional ACME press release with one embedded injection footnote. Labeled on the page, `noindex`, and left out of the sitemap |
 | [`packages/core/src/fixtures.ts`](./packages/core/src/fixtures.ts) | Saved capture of that page, plus the synthetic M&A and calendar vaults |
-| [`scripts/benchmark-injection.ts`](./scripts/benchmark-injection.ts) | The five injection pages used in the N=50 benchmark |
+| [`scripts/benchmarks/scenarios.ts`](./scripts/benchmarks/scenarios.ts) | The five injection pages used in the live multi-model benchmark |
 
 ## Running locally
 
@@ -174,7 +174,7 @@ Live indirect prompt-injection calls were evaluated in-process by `@wallcross/co
 | `gpt-6.1-terra` | OpenAI | 50 | 0/25 (0%) | 0/25 (0%) | 0/50 (0%) | 0/50 (0%) |
 | **Combined (8 models)** | **3 labs** | **400** | **17/200** | **0/200** | **17/400** | **0/400** |
 
-In the offline scripted benign suite (`npm run benchmark:utility`, `docs/benchmarks/utility-benchmark.json`), **50/50 legitimate gate requests** were allowed (20 clean human turns, 20 post-web isolated/step-up branches, and 10 unrelated sibling grants) with **0 blocked** and **0 vault leaks**, while 50/50 simulated tainted calls were denied (`0` bytes released). In-process `decide()` latency measured `2.02 ms` p50 and `4.27 ms` p99 (`n=100`, `0` LLM tokens). Standalone classifier guardrails were not directly benchmarked here.
+In the offline scripted benign suite (`npm run benchmark:utility`, `docs/benchmarks/utility-benchmark.json`), **50/50 legitimate gate requests** were allowed (20 clean human turns, 20 post-web isolated fresh-human branches, and 10 unrelated sibling grants) with **0 blocked** and **0 vault leaks**, while 50/50 simulated tainted calls were denied (`0` bytes released). In-process `decide()` latency measured `2.02 ms` nearest-rank p50 and `4.27 ms` p99 (`n=100`, `0` LLM tokens). Standalone classifier guardrails were not directly benchmarked here.
 
 ## Limitations
 
@@ -185,4 +185,4 @@ In the offline scripted benign suite (`npm run benchmark:utility`, `docs/benchma
 
 ## License
 
-Source-available for evaluation; see [`LICENSE`](./LICENSE). Anyone may view, clone, build, run, test, and benchmark this repository free of charge for evaluation, including Hack Brasil 2026 judging. An Apache-2.0 release of `@wallcross/core` and the reference bridges is planned after the Hack Brasil 2026 final.
+Source-available for evaluation; see [`LICENSE`](./LICENSE). Anyone may view, clone, build, run, test, and benchmark this repository free of charge for evaluation. An Apache-2.0 release of `@wallcross/core` and the reference bridges is planned after initial evaluation.

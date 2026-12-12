@@ -13,7 +13,7 @@ export const SITE_NAME = 'Wallcross';
 export const SITE_TAGLINE = 'Information barriers for AI agents';
 export const SITE_TITLE = `${SITE_NAME} | ${SITE_TAGLINE}`;
 export const SITE_DESCRIPTION =
-  'Wallcross stops indirect prompt injection from leaking private data between AI agents. Built for investment banks, law firms, and enterprise AI teams.';
+  'Wallcross lets AI agents share bounded answers across regulated walls: allowlisted fields, revocable grants, signed receipts, and a provenance gate.';
 
 /** Social card, rendered once to `public/og-image.png`. */
 export const OG_IMAGE = {

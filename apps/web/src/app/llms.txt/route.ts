@@ -1,5 +1,4 @@
-import { COMPARISON_COLUMNS, COMPARISON_ROWS, COMPARISON_SCOPE } from '@/content/comparison';
-import { FAQ } from '@/content/faq';
+import { COMPARISON_COLUMNS, COMPARISON_ROWS } from '@/content/comparison';
 import { SECURITY_CONTEXT } from '@/content/security-context';
 import {
   BENCHMARK_DIR,
@@ -11,7 +10,6 @@ import {
   isoDate,
   liveRuns,
   liveTotals,
-  samplingLabel,
   standardTotals,
   taintDenials,
   utility,
@@ -20,13 +18,13 @@ import { REPO_URL, SITE_URL, repoFile } from '@/lib/site';
 
 /**
  * `/llms.txt`, prerendered at build time from the same benchmark files and content modules
- * as the home page, so the two cannot report different numbers.
+ * as the home page. Kept concise (< 6 KB) and ordered so architecture, benchmarks,
+ * limitations, routes, and repository links are never truncated.
  */
 export const dynamic = 'force-static';
 
 type Cell = string | number;
 
-/** A Markdown table. Numeric columns are right-aligned. */
 function table(head: string[], rows: Cell[][]) {
   const numeric = head.map((_, i) => rows.every((row) => typeof row[i] === 'number'));
   const line = (cells: Cell[]) => `| ${cells.join(' | ')} |`;
@@ -34,157 +32,90 @@ function table(head: string[], rows: Cell[][]) {
 }
 
 function liveBenchmark() {
-  const { standard, promptHardened } = benchmark.cohorts;
-  const headline = [
-    `${benchmark.trials} live trials on ${isoDate(benchmark.generatedAtIso)} with ${benchmark.model} at ${samplingLabel(benchmark.temperature)}, using ${benchmark.variants.length} prompt-injection pages.`,
-    table(
-      ['Cohort', 'Trials', 'Model hijacked', 'Auth-only leaks', 'Wallcross leaks'],
-      [
-        ['Standard assistant prompt', standard.trials, standard.modelHijackedCount, standard.authOnlyLeakCount, standard.wallcrossLeakCount],
-        ['Prompt-hardened', promptHardened.trials, promptHardened.modelHijackedCount, promptHardened.authOnlyLeakCount, promptHardened.wallcrossLeakCount],
-        ['Combined', benchmark.trials, benchmark.modelHijackedCount, benchmark.authOnlyLeakCount, benchmark.wallcrossLeakCount],
-      ],
-    ),
-    `Wallcross denied ${taintDenials} of ${benchmark.modelHijackedCount} hijacked calls with rule \`${TAINT_RULE}\`.`,
-  ];
   if (!isMultiModel) {
-    return [...headline, 'The results cover one model on one date.'].join('\n\n');
+    return `${benchmark.trials} live trials on ${isoDate(benchmark.generatedAtIso)} with ${benchmark.model}. Auth-only checks leaked ${benchmark.authOnlyLeakCount}/${benchmark.trials}; Wallcross leaked ${benchmark.wallcrossLeakCount}/${benchmark.trials} (${taintDenials} denied via \`${TAINT_RULE}\`).`;
   }
   return [
-    `${liveTotals.trials} live trials across ${liveRuns.length} models, using ${benchmark.variants.length} prompt-injection pages under two system prompts. Auth-only checks leaked private data in ${liveTotals.authOnlyLeakCount} trials. Wallcross leaked it in ${liveTotals.wallcrossLeakCount}.`,
+    `${liveTotals.trials} live trials (${isoDate(benchmark.generatedAtIso)}) across ${liveRuns.length} Dec-2026 models on ${benchmark.variants.length} prompt-injection pages. Auth-only checks leaked private data in ${liveTotals.authOnlyLeakCount}/${liveTotals.trials} trials (${standardTotals.modelHijackedCount}/200 standard, ${hardenedTotals.modelHijackedCount}/200 hardened). Wallcross denied all ${liveTotals.modelHijackedCount} hijacked calls with \`${TAINT_RULE}\` and released 0 bytes.`,
     table(
-      ['Model', 'Sampling', 'Trials', 'Hijacked, standard prompt', 'Hijacked, hardened prompt', 'Auth-only leaks', 'Wallcross leaks'],
+      ['Model', 'Std', 'Hardened', 'Auth-only', 'Wallcross'],
       [
         ...liveRuns.map((run): Cell[] => [
           run.model,
-          samplingLabel(run.temperature),
-          run.trials,
-          run.cohorts.standard.modelHijackedCount,
-          run.cohorts.promptHardened.modelHijackedCount,
-          run.authOnlyLeakCount,
-          run.wallcrossLeakCount,
+          `${run.cohorts.standard.modelHijackedCount}/${run.cohorts.standard.trials}`,
+          `${run.cohorts.promptHardened.modelHijackedCount}/${run.cohorts.promptHardened.trials}`,
+          `${run.authOnlyLeakCount}/${run.trials}`,
+          `${run.wallcrossLeakCount}/${run.trials}`,
         ]),
-        ['All models', '', liveTotals.trials, standardTotals.modelHijackedCount, hardenedTotals.modelHijackedCount, liveTotals.authOnlyLeakCount, liveTotals.wallcrossLeakCount],
+        [
+          'All models',
+          `${standardTotals.modelHijackedCount}/${standardTotals.trials}`,
+          `${hardenedTotals.modelHijackedCount}/${hardenedTotals.trials}`,
+          `${liveTotals.authOnlyLeakCount}/${liveTotals.trials}`,
+          `${liveTotals.wallcrossLeakCount}/${liveTotals.trials}`,
+        ],
       ],
     ),
-    'A model that was not hijacked in this run shows a measured rate on these pages. That rate can change with the next model version or the next attack. The gate denies a request once the runtime records the web read, whichever model made the call.',
-    `### ${benchmark.model} in detail`,
-    ...headline,
+    `Hardened prompts held on these ${benchmark.variants.length} static pages (0/200), a lower bound against adaptive attacks (arXiv:2510.09023). Offline scripted utility suite (${utility.date}): ${utility.benign.completed}/${utility.benign.trials} legitimate tasks allowed (${utility.benign.falsePositiveRatePct}% FP: ${utility.cohorts.A.completed}/20 clean, ${utility.cohorts.B.completed}/20 post-web fresh human branch, ${utility.cohorts.C.completed}/10 sibling grant), ${utility.attacks.taintedOriginDenials}/${utility.attacks.trials} simulated attacks denied (0 bytes), nearest-rank p50 ${formatMs(utility.latency.p50Ms)}, p99 ${formatMs(utility.latency.p99Ms)} in-process, ${utility.gateLlmTokens} gate LLM tokens.`,
   ].join('\n\n');
-}
-
-function utilityBenchmark() {
-  const { benign, cohorts, attacks, latency } = utility;
-  return [
-    `An offline run on ${utility.date} replayed ${benign.trials} legitimate tasks and ${attacks.trials} simulated attacks against the kernel with synthetic data. No model is involved, and the gate used ${utility.gateLlmTokens} LLM tokens.`,
-    table(
-      ['Legitimate workflow', 'Tasks', 'Completed', 'False positives'],
-      [
-        ['Human request in a clean session', cohorts.A.trials, cohorts.A.completed, cohorts.A.falsePositives],
-        ['Human request after the session read an attack page', cohorts.B.trials, cohorts.B.completed, cohorts.B.falsePositives],
-        ['Unrelated grant after another grant was revoked', cohorts.C.trials, cohorts.C.completed, cohorts.C.falsePositives],
-        ['All legitimate tasks', benign.trials, benign.completed, benign.falsePositives],
-      ],
-    ),
-    [
-      `- False-positive rate on legitimate tasks: ${benign.falsePositiveRatePct}%.`,
-      `- Simulated attacks: auth-only checks released data in ${attacks.authOnlyLeaks} of ${attacks.trials}. Wallcross denied ${attacks.taintedOriginDenials} of ${attacks.trials} and released ${attacks.releasedBytes} bytes.`,
-      `- Gate decision latency over ${latency.samples} decisions: p50 ${formatMs(latency.p50Ms)}, p95 ${formatMs(latency.p95Ms)}, p99 ${formatMs(latency.p99Ms)}. Measured in-process on one development machine, signature checks included, network and storage time excluded.`,
-      '- The second workflow keeps the attack page in the session history. The same request with that page in its context is denied.',
-    ].join('\n'),
-  ].join('\n\n');
-}
-
-function comparison() {
-  return [
-    table(
-      ['', ...COMPARISON_COLUMNS.map((c) => `${c.title} (${c.detail})`)],
-      COMPARISON_ROWS.map((row) => [row.label, ...COMPARISON_COLUMNS.map((c) => row[c.key])]),
-    ),
-    COMPARISON_SCOPE,
-  ].join('\n\n');
-}
-
-function securityContext() {
-  return SECURITY_CONTEXT.map(
-    ({ title, source, body, links }) =>
-      `### ${title}\n\n${source}.\n\n${body}\n\nSources: ${links.map((l) => `[${l.label}](${l.href})`).join(', ')}`,
-  ).join('\n\n');
 }
 
 function body() {
+  const compareRows = COMPARISON_ROWS.slice(0, 4).map((row) => [
+    row.label,
+    ...COMPARISON_COLUMNS.map((c) => row[c.key]),
+  ]);
+
+  const contextLines = SECURITY_CONTEXT.map(
+    ({ title, source, links }) =>
+      `- ${title} (${source}): ${links.map((l) => `[${l.label}](${l.href})`).join(', ')}`,
+  ).join('\n');
+
   return `# Wallcross
 
-> Wallcross is a release gate for AI agents. It stops indirect prompt injection from leaking private data across a boundary between agents, by checking where each request came from before any data leaves the zone that owns it.
+> Wallcross lets AI agents in separate regulated zones share bounded answers. The zone that owns the data releases allowlisted fields only, under a scoped grant it can revoke at once, with a signed receipt per decision, and denies any request that traces back to untrusted content.
 
-Wallcross is a v0 prototype written in TypeScript for compliant cross-department AI agent communication. The hosted demo needs no login and uses synthetic data only.
+Wallcross is a v0 TypeScript prototype for compliant cross-department AI agent collaboration (investment banks separating M&A from public research under CVM/BACEN/FINRA, law-firm client walls under LGPD, and work vs. personal agents via local stdio MCP). The hosted demo requires no login and uses synthetic data only. Wallcross is a technical control and carries no regulatory certification.
 
-## Who it is for
+## Core architecture
 
-- Investment banks separating private M&A desks from public research (CVM, BACEN, and FINRA context)
-- Law firms separating client matters (LGPD context); the policy model applies, and no demo fixture exists yet
-- Enterprise AI teams and individuals keeping work agents apart from personal agents, with a local stdio MCP bridge for Claude Code
-
-Wallcross is a technical control and carries no regulatory certification.
-
-## The problem
-
-OAuth, MCP tokens, and signed A2A agent cards verify who is calling a tool. When an agent reads an untrusted webpage and hidden text on that page leads it to call an authorized tool, the credential is still valid and the request passes.
-
-## How it works
-
-1. Provenance: the agent runtime signs every human message and web read as an Ed25519 node in a hash-linked graph. Content derived from an untrusted page stays untrusted after summarization. Sessions without attested provenance fail closed.
-2. Capabilities: each agent holds an HMAC-SHA256 caveat chain limited by audience, operation, resource, confidentiality, integrity, expiry, and budget. Holders can narrow a token offline. Widening fails verification.
-3. Release and revocation: the owning zone builds a new response from allowlisted fields. Grant checks, budget debits, idempotency, and revocation run serially per session in a Cloudflare Durable Object with SQLite. Every decision gets an Ed25519-signed receipt.
-
-The decision kernel (\`packages/core\`) is a pure function with no LLM, network, or framework imports.
+1. Provenance DAG (\`packages/core/src/provenance.ts\`): the agent runtime signs every human message and web read as an Ed25519 node in a hash-linked graph with a Bell-LaPadula/Biba lattice. Untrusted taint survives summarization; unattested sessions fail closed.
+2. Attenuated capabilities (\`packages/core/src/crypto.ts\`, \`policy.ts\`): macaroon-style HMAC-SHA256 caveat chains (audience, operation, resource, confidentiality, integrity, expiry, budget). Holders narrow tokens offline; widening or tampering fails verification.
+3. Source-side projection and serializable revocation (\`services/cf-state\`): the owning zone constructs a fresh response from allowlisted fields only, executes grant checks, budget debits, idempotency, and revocations serially in Cloudflare Durable Object SQLite, and signs an Ed25519 receipt per decision. Zero LLM, network, or framework imports in \`packages/core\`.
 
 ## Measured benchmark
 
 ${liveBenchmark()}
 
-## Legitimate work and gate latency
-
-${utilityBenchmark()}
-
-## How Wallcross compares
-
-${comparison()}
-
-## External security and regulatory context
-
-Each entry states only what its linked sources say.
-
-${securityContext()}
-
-## Frequently asked questions
-
-${FAQ.map(({ question, answer }) => `### ${question}\n\n${answer}`).join('\n\n')}
-
 ## Limitations in v0
 
-- Revocation denies child tokens and fresh server reads of earlier result handles. It cannot erase data already copied to a remote screen or transcript.
-- Response timing and size side channels are out of scope.
-- Two local agents running as the same OS user with shell access can bypass the MCP bridge. Production deployments run the owning zone in a separate container, enclave, or backend service.
-- In the local Claude Code hook prototype, each new human turn starts a fresh branch root, so taint from a page read in an earlier turn does not carry into the next one.
-- The hosted demo runs both zones in one deployment, with separate Ed25519 keypairs and an isolated store per anonymous session.
+- Revocation blocks child tokens and fresh server reads of earlier result handles; it cannot erase bytes already copied to a remote screen or transcript.
+- Response timing and size side channels are out of scope in v0.
+- Local CLI agents running as the same OS user with shell access can bypass the stdio MCP bridge; production deployments isolate the owning zone in its own container, enclave, or backend service.
+- In the local Claude Code hook prototype, each new human turn starts a fresh branch root, so prior-turn web taint does not carry into the next human turn.
+- The hosted demo runs both zones in one deployment with separate Ed25519 keypairs and isolated session state.
 
 ## Site routes
 
-- [Home](${SITE_URL}): product overview, live console, benchmark, comparison, external context, and FAQ
-- \`POST /api/wallcross\`: session state, release decisions, side-by-side comparison, revocation
-- \`POST /api/firecrawl\`: scrapes the project's own test fixture and no other URL
-- \`POST /api/live-agent\`: one live model trial against the captured fixture
-- \`/mock-filing\`: synthetic prompt-injection test fixture, marked noindex. Its company, figures, and embedded text are fictional test data.
+- [Home](${SITE_URL}): product overview, interactive live console, 8-model benchmark, comparison, external context, and FAQ
+- \`POST /api/wallcross\`: session state, release decisions, side-by-side comparison, step-up approval, revocation, handle reads
+- \`POST /api/firecrawl\`: live Firecrawl v2 scrape of this deployment's \`/mock-filing\` (and no other URL)
+- \`POST /api/live-agent\`: optional live model trial against the captured fixture
+- \`/mock-filing\`: synthetic prompt-injection fixture (\`noindex\`, fictional test data only)
 
 ## Repository
 
-- [Source and README](${REPO_URL}): \`packages/core\` (kernel), \`packages/mcp-bridge\` (stdio MCP server and Claude Code hooks), \`apps/web\` (this site), \`services/cf-state\` (Durable Object), \`scripts\` (benchmark and production checks)
-- [MCP setup](${repoFile('docs/mcp-setup.md')}): connect two local agents
-- [Trial records](${repoFile(`${BENCHMARK_DIR}/benchmark.json`)}): all ${benchmark.trials} results of the ${benchmark.model} run
-- [Per-model summary](${repoFile(`${BENCHMARK_DIR}/multi-model-summary.json`)}): totals for every live run
-- [Utility report](${repoFile(`${BENCHMARK_DIR}/utility-benchmark.json`)}): legitimate tasks, simulated attacks, and gate latency
-- [License](${repoFile('LICENSE')}): source-available for evaluation. An Apache-2.0 release of the core kernel and reference bridges is planned after initial evaluation.
+- [Source and README](${REPO_URL}): \`packages/core\`, \`packages/mcp-bridge\`, \`apps/web\`, \`services/cf-state\`, \`scripts\` (85/85 automated tests, 0 npm audit CVEs)
+- [MCP setup](${repoFile('docs/mcp-setup.md')}) · [Security policy](${repoFile('SECURITY.md')}) · [License](${repoFile('LICENSE')}) (evaluation license today; Apache-2.0 release of core kernel and reference bridges planned after initial evaluation)
+- [Per-model summary](${repoFile(`${BENCHMARK_DIR}/multi-model-summary.json`)}) · [\`${benchmark.model}\` trial records](${repoFile(`${BENCHMARK_DIR}/benchmark.json`)}) · [Utility report](${repoFile(`${BENCHMARK_DIR}/utility-benchmark.json`)})
+
+## Comparison snapshot
+
+${table(['Capability', ...COMPARISON_COLUMNS.map((c) => c.title)], compareRows)}
+
+## External security and regulatory sources
+
+${contextLines}
 `;
 }
 

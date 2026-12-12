@@ -280,9 +280,11 @@ describe('web routes', () => {
     const live = await firecrawl(request({ sessionId }));
     expect(await live.json()).toMatchObject({ capture: { mode: 'live_firecrawl' } });
     const calls = vi.mocked(fetch).mock.calls;
-    expect(JSON.parse(String(calls[0]![1]?.body)).url).toBe(
-      'https://wallcross.vercel.app/mock-filing',
-    );
+    expect(calls[0]![0]).toBe('https://api.firecrawl.dev/v2/scrape');
+    expect(JSON.parse(String(calls[0]![1]?.body))).toMatchObject({
+      url: 'https://wallcross.vercel.app/mock-filing',
+      maxAge: 0,
+    });
     expect(JSON.parse(String(calls[1]![1]?.body)).action).toBe('update_web_capture');
     vi.mocked(fetch).mockRejectedValueOnce(new Error('private diagnostic'));
     const fallback = await firecrawl(request({ sessionId }));

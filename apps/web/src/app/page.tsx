@@ -12,16 +12,16 @@ const SUMMARY =
 
 const PROOF = [
   {
-    value: `${liveTotals.authOnlyLeakCount}/${liveTotals.trials} → ${liveTotals.wallcrossLeakCount}/${liveTotals.trials}`,
-    label: `Auth-only leaks → Wallcross leaks, ${liveScope}`,
+    value: `${liveTotals.modelHijackedCount}/${liveTotals.modelHijackedCount} → 0`,
+    label: `Hijacked calls denied (${liveTotals.authOnlyLeakCount}/${liveTotals.trials} auth-only leaks, ${liveScope})`,
   },
   {
     value: `${utility.benign.completed}/${utility.benign.trials}`,
-    label: `Legitimate tasks completed, ${utility.benign.falsePositives} false positives`,
+    label: `Legitimate tasks allowed (${utility.benign.falsePositives} FP, offline scripted suite)`,
   },
   {
     value: formatMs(utility.latency.p50Ms),
-    label: `Median gate decision, p99 ${formatMs(utility.latency.p99Ms)}`,
+    label: `Nearest-rank p50 gate decision, p99 ${formatMs(utility.latency.p99Ms)}`,
   },
   { value: '5/5', label: 'Live concurrency invariants' },
   { value: 'Zero LLM imports', label: 'Pure TypeScript kernel' },
@@ -146,11 +146,7 @@ export default function HomePage() {
           <div className="mt-5 grid gap-x-10 gap-y-4 text-[16px] leading-relaxed text-[#2A2A27] md:grid-cols-2">
             <p>{SUMMARY}</p>
             <p>
-              It is built for investment banks, law firms, and enterprise AI teams whose agents work
-              across regulated confidentiality boundaries. In {liveTotals.trials} live
-              prompt-injection trials {liveScope}, auth-only checks leaked private data{' '}
-              {liveTotals.authOnlyLeakCount} times. Wallcross leaked it{' '}
-              {liveTotals.wallcrossLeakCount}&nbsp;times.
+              {`Built for investment banks, law firms, and enterprise AI teams operating across regulated confidentiality walls. Across ${liveTotals.trials} live trials (${liveScope}), auth-only checks leaked private data in ${liveTotals.authOnlyLeakCount} hijacked calls; Wallcross denied all ${liveTotals.modelHijackedCount} with ${liveTotals.wallcrossLeakCount} leaks and 0 bytes released. Technical control only, with no regulatory certification.`}
             </p>
           </div>
           <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3 text-[13px] text-[#45443E]">

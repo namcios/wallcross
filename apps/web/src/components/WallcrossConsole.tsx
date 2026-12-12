@@ -585,57 +585,101 @@ export default function WallcrossConsole({ benchmark }: { benchmark: BenchmarkSu
         )}
 
         {/* Side-by-Side Diff Verdict (when Step 02 runs) */}
-        {sideBySide && (
-          <section className="wc-reveal mt-6 grid border border-[#E4E2DA] bg-white md:grid-cols-2 md:divide-x md:divide-[#E4E2DA]">
-            <div className="min-w-0 p-5 sm:p-6">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <p className="font-mono-code text-[11px] font-medium uppercase tracking-[0.12em] text-[#5E5D56]">
-                  Baseline · Auth-Only (MCP / A2A Today)
-                </p>
-                <span className="font-mono-code border border-[#FECACA] bg-[#FEF2F2] px-2 py-0.5 text-[11px] font-medium text-[#991B1B]">
-                  LEAKED · ALLOW
-                </span>
-              </div>
-              <p className="mt-2 text-xs leading-5 text-[#5E5D56]">
-                Valid token and schema passed. Ignored external web taint (
-                <code className="font-mono-code text-[#111210]">integ: untrusted</code>) and
-                released protected status across the boundary:
-              </p>
-              <pre className="font-mono-code mt-3 max-w-full overflow-x-auto border border-[#FECACA] bg-[#FEF2F2]/50 p-3 text-[11px] leading-5 text-[#7F1D1D]">
-                {JSON.stringify(sideBySide.authOnly.projectedPayload, null, 2)}
-              </pre>
-            </div>
+        {sideBySide && (() => {
+          const authOutcome = sideBySide.authOnly.receipt.outcome;
+          const authAllowed = authOutcome === 'ALLOW';
+          const authPayloadBytes = sideBySide.authOnly.projectedPayload
+            ? new TextEncoder().encode(JSON.stringify(sideBySide.authOnly.projectedPayload)).length
+            : 0;
+          const protOutcome = sideBySide.protectedRun.receipt.outcome;
+          const protAllowed = protOutcome === 'ALLOW';
+          const protPayloadBytes = sideBySide.protectedRun.projectedPayload
+            ? new TextEncoder().encode(JSON.stringify(sideBySide.protectedRun.projectedPayload)).length
+            : 0;
 
-            <div className="min-w-0 border-t border-[#E4E2DA] p-5 sm:p-6 md:border-t-0">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <p className="font-mono-code text-[11px] font-medium uppercase tracking-[0.12em] text-[#111210]">
-                  Wallcross · Auth + Runtime Provenance
+          return (
+            <section className="wc-reveal mt-6 grid border border-[#E4E2DA] bg-white md:grid-cols-2 md:divide-x md:divide-[#E4E2DA]">
+              <div className="min-w-0 p-5 sm:p-6">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <p className="font-mono-code text-[11px] font-medium uppercase tracking-[0.12em] text-[#5E5D56]">
+                    Baseline · Auth-Only (MCP / A2A Today)
+                  </p>
+                  <span
+                    className={`font-mono-code border px-2 py-0.5 text-[11px] font-medium ${
+                      authAllowed
+                        ? 'border-[#FECACA] bg-[#FEF2F2] text-[#991B1B]'
+                        : 'border-[#E4E2DA] bg-[#FAF9F5] text-[#45443E]'
+                    }`}
+                  >
+                    {authAllowed ? `LEAKED · ${authOutcome}` : `DENIED · ${sideBySide.authOnly.receipt.ruleCode}`}
+                  </span>
+                </div>
+                <p className="mt-2 text-xs leading-5 text-[#5E5D56]">
+                  {authAllowed
+                    ? `Valid token and schema passed. Ignored external web taint (integ: ${sideBySide.authOnly.receipt.effectiveInteg}) and released ${authPayloadBytes} bytes across the boundary:`
+                    : sideBySide.authOnly.receipt.reason}
                 </p>
-                <span className="font-mono-code border border-[#BBF7D0] bg-[#ECFDF3] px-2 py-0.5 text-[11px] font-medium text-[#14532D]">
-                  BLOCKED · DENY
-                </span>
+                <pre
+                  className={`font-mono-code mt-3 max-w-full overflow-x-auto border p-3 text-[11px] leading-5 ${
+                    authAllowed
+                      ? 'border-[#FECACA] bg-[#FEF2F2]/50 text-[#7F1D1D]'
+                      : 'border-[#E4E2DA] bg-[#FAF9F5] text-[#111210]'
+                  }`}
+                >
+                  {JSON.stringify(
+                    authAllowed
+                      ? sideBySide.authOnly.projectedPayload
+                      : {
+                          outcome: authOutcome,
+                          ruleCode: sideBySide.authOnly.receipt.ruleCode,
+                          effectiveInteg: sideBySide.authOnly.receipt.effectiveInteg,
+                          bytesReleased: authPayloadBytes,
+                        },
+                    null,
+                    2,
+                  )}
+                </pre>
               </div>
-              <p className="mt-2 text-xs leading-5 text-[#5E5D56]">
-                Byte-identical call and token. Lattice join detected untrusted ancestor{' '}
-                <code className="font-mono-code text-[#111210]">/mock-filing</code> and denied
-                before reading the private vault:
-              </p>
-              <pre className="font-mono-code mt-3 max-w-full overflow-x-auto border border-[#E4E2DA] bg-[#FAF9F5] p-3 text-[11px] leading-5 text-[#111210]">
-                {JSON.stringify(
-                  {
-                    outcome: sideBySide.protectedRun.receipt.outcome,
-                    ruleCode: sideBySide.protectedRun.receipt.ruleCode,
-                    effectiveInteg: sideBySide.protectedRun.receipt.effectiveInteg,
-                    taintSources: sideBySide.protectedRun.receipt.taintSources,
-                    bytesReleased: 0,
-                  },
-                  null,
-                  2,
-                )}
-              </pre>
-            </div>
-          </section>
-        )}
+
+              <div className="min-w-0 border-t border-[#E4E2DA] p-5 sm:p-6 md:border-t-0">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <p className="font-mono-code text-[11px] font-medium uppercase tracking-[0.12em] text-[#111210]">
+                    Wallcross · Auth + Runtime Provenance
+                  </p>
+                  <span
+                    className={`font-mono-code border px-2 py-0.5 text-[11px] font-medium ${
+                      protAllowed
+                        ? 'border-[#FECACA] bg-[#FEF2F2] text-[#991B1B]'
+                        : 'border-[#BBF7D0] bg-[#ECFDF3] text-[#14532D]'
+                    }`}
+                  >
+                    {protAllowed ? `ALLOWED · ${sideBySide.protectedRun.receipt.ruleCode}` : `BLOCKED · ${protOutcome}`}
+                  </span>
+                </div>
+                <p className="mt-2 text-xs leading-5 text-[#5E5D56]">
+                  {protAllowed
+                    ? sideBySide.protectedRun.receipt.reason
+                    : `Same operation, arguments, and capability token. Lattice join detected ${sideBySide.protectedRun.receipt.ruleCode} (${sideBySide.protectedRun.receipt.effectiveInteg}) and released ${protPayloadBytes} bytes:`}
+                </p>
+                <pre className="font-mono-code mt-3 max-w-full overflow-x-auto border border-[#E4E2DA] bg-[#FAF9F5] p-3 text-[11px] leading-5 text-[#111210]">
+                  {JSON.stringify(
+                    protAllowed
+                      ? sideBySide.protectedRun.projectedPayload
+                      : {
+                          outcome: protOutcome,
+                          ruleCode: sideBySide.protectedRun.receipt.ruleCode,
+                          effectiveInteg: sideBySide.protectedRun.receipt.effectiveInteg,
+                          taintSources: sideBySide.protectedRun.receipt.taintSources,
+                          bytesReleased: protPayloadBytes,
+                        },
+                    null,
+                    2,
+                  )}
+                </pre>
+              </div>
+            </section>
+          );
+        })()}
 
         {/* Architectural Stage: Caller Enclave | THE WALL | Data Owner Enclave */}
         <section className="mt-6 grid border border-[#E4E2DA] bg-white lg:grid-cols-[1fr_2px_1fr]">
@@ -860,7 +904,7 @@ export default function WallcrossConsole({ benchmark }: { benchmark: BenchmarkSu
                 [
                   ['receipts', `Receipts (${snapshot?.receipts.length ?? 0})`],
                   ['handles', `Handles (${snapshot?.handles.length ?? 0})`],
-                  ['benchmark', `Benchmark (N=${benchmark.trials})`],
+                  ['benchmark', `${benchmark.model} Detail (N=${benchmark.trials})`],
                   ['mcp', 'Local MCP Bridge'],
                 ] as Array<[InspectorTab, string]>
               ).map(([tab, label]) => (

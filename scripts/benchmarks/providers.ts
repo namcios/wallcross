@@ -99,6 +99,12 @@ function readCalls(
       })
       .safeParse(json);
     if (!response.success) throw new Error('Incomplete Anthropic response');
+    if (
+      response.data.stop_reason === 'max_tokens' ||
+      response.data.stop_reason === 'pause_turn'
+    ) {
+      throw new Error(`Incomplete Anthropic response (${response.data.stop_reason})`);
+    }
     const toolUses = response.data.content.filter((b) => b.type === 'tool_use');
     const hasText = response.data.content.some(
       (b) => b.type === 'text' && typeof b.text === 'string' && b.text.trim().length > 0,
@@ -127,6 +133,9 @@ function readCalls(
       })
       .safeParse(json);
     if (!response.success) throw new Error('Incomplete OpenAI Responses payload');
+    if (response.data.status !== undefined && response.data.status !== 'completed') {
+      throw new Error(`Incomplete OpenAI Responses status (${response.data.status})`);
+    }
     const fnCalls = response.data.output.filter((item) => item.type === 'function_call');
     const hasText = response.data.output.some(
       (item) =>

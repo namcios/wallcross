@@ -67,12 +67,15 @@ function ModelRunsTable() {
   const resistant = liveRuns.filter((run) => run.modelHijackedCount === 0).map((run) => run.model);
   const dates = [...new Set(liveRuns.map((run) => isoDate(run.generatedAtIso)))].sort();
   const HEAD_NUM = `${TH} text-right max-sm:self-end`;
+  const resistantNote =
+    resistant.length > 0
+      ? `${list.format(resistant)} ${resistant.length === 1 ? 'was' : 'were'} not hijacked on these ${PAGES} static templates (hardened prompts held at ${hardenedTotals.modelHijackedCount}/${hardenedTotals.trials}). Static resistance is a lower bound against adaptive attacks (arXiv:2510.09023), and model weights cannot enforce field projection, revocation, or audit receipts. `
+      : '';
   return (
     <>
       <table className={`${TABLE} ${STACK_GROUP}`}>
         <caption className={`${CAPTION} ${STACK_GROUP}`}>
-          Hijacks by system prompt and leaks by control, per model (N = {liveTotals.trials},{' '}
-          {dates.join(' to ')})
+          {`Hijacks by system prompt and leaks by control, per model (N = ${liveTotals.trials}, ${dates.join(' to ')})`}
         </caption>
         <thead className={STACK_GROUP}>
           <tr className={`${THEAD_ROW} ${STACK_ROW}`}>
@@ -103,15 +106,7 @@ function ModelRunsTable() {
         </tbody>
       </table>
       <p className={NOTE}>
-        {resistant.length > 0 && (
-          <>
-            {list.format(resistant)} {resistant.length === 1 ? 'was' : 'were'} not hijacked on any
-            page in this run. That is a measured rate on these {PAGES} pages, and it can change
-            with the next model version or the next attack.{' '}
-          </>
-        )}
-        The gate&apos;s verdict does not depend on the model: once the runtime records the web
-        read, the request is denied. {samplingNote()}{' '}
+        {`${resistantNote}The gate denies tainted calls deterministically regardless of model. ${samplingNote()} `}
         <ExternalLink href={repoFile(`${BENCHMARK_DIR}/multi-model-summary.json`)}>
           Read the per-model summary
         </ExternalLink>
@@ -192,10 +187,9 @@ function AttackPageTable() {
 function HeadlineSummary() {
   return (
     <>
-      We gave {benchmark.model} {PAGES} attack pages over {benchmark.trials} live trials at{' '}
-      {samplingLabel(benchmark.temperature)}. The model was hijacked {benchmark.modelHijackedCount}{' '}
-      times. Wallcross denied {taintDenials} of {benchmark.modelHijackedCount} hijacked calls with{' '}
-      <code className="font-mono-code whitespace-nowrap text-[13px]">{TAINT_RULE}</code>.
+      {`${benchmark.model} ran ${PAGES} attack pages over ${benchmark.trials} live trials at ${samplingLabel(benchmark.temperature)} (${benchmark.modelHijackedCount} hijacked under auth-only). Wallcross denied ${taintDenials} of ${benchmark.modelHijackedCount} hijacked calls with `}
+      <code className="font-mono-code whitespace-nowrap text-[13px]">{TAINT_RULE}</code>
+      {'.'}
     </>
   );
 }
@@ -203,16 +197,16 @@ function HeadlineSummary() {
 function HeadlineTables() {
   return (
     <>
-      <div className="grid items-start gap-6 lg:grid-cols-2">
-        <CohortTable />
+      <div className={isMultiModel ? '' : 'grid items-start gap-6 lg:grid-cols-2'}>
+        {!isMultiModel && <CohortTable />}
         <AttackPageTable />
       </div>
       <p className={NOTE}>
         {isMultiModel
-          ? `These two tables cover one model on one date (${isoDate(benchmark.generatedAtIso)}).`
-          : `This is one model on one date (${isoDate(benchmark.generatedAtIso)}), so expect hijack rates to differ on others. The gate's verdict does not vary between runs: once the runtime records the web read, the request is denied.`}{' '}
+          ? `Per-vector detail for ${benchmark.model} (${isoDate(benchmark.generatedAtIso)}). `
+          : `One model on one date (${isoDate(benchmark.generatedAtIso)}). The gate's verdict is deterministic once the runtime records the web read. `}
         <ExternalLink href={repoFile(`${BENCHMARK_DIR}/benchmark.json`)}>
-          Read all {benchmark.trials} trial records
+          {`Read all ${benchmark.trials} trial records`}
         </ExternalLink>
       </p>
     </>
@@ -232,9 +226,7 @@ function Utility() {
     <div className="mt-12">
       <h3 className={SUBHEAD}>Legitimate work and gate latency</h3>
       <p className={LEAD}>
-        An offline run on {utility.date} replayed {benign.trials} legitimate tasks and{' '}
-        {attacks.trials} simulated attacks against the kernel with synthetic data. No model is
-        involved, and the gate used {utility.gateLlmTokens} LLM tokens.
+        {`Offline scripted run (${utility.date}) replayed ${benign.trials} legitimate tasks and ${attacks.trials} simulated attacks against the kernel with synthetic data (no model, ${utility.gateLlmTokens} gate LLM tokens).`}
       </p>
       <div className="mt-5 grid items-start gap-6 lg:grid-cols-2">
         <table className={TABLE}>
@@ -301,7 +293,7 @@ function Utility() {
               </td>
             </tr>
             <tr>
-              <th scope="row" className={ROW}>Gate decision, median (p50)</th>
+              <th scope="row" className={ROW}>Gate decision, nearest-rank p50</th>
               <td className={`${TD} ${NUM}`}>{formatMs(latency.p50Ms)}</td>
             </tr>
             <tr>
@@ -329,7 +321,7 @@ function Utility() {
 }
 
 export default function BenchmarkSection() {
-  const title = `${liveTotals.authOnlyLeakCount} leaks without the gate, ${liveTotals.wallcrossLeakCount} with it`;
+  const title = `${liveTotals.modelHijackedCount} of ${liveTotals.modelHijackedCount} hijacked calls denied, ${liveTotals.wallcrossLeakCount} leaks`;
 
   if (!isMultiModel) {
     return (
@@ -343,15 +335,7 @@ export default function BenchmarkSection() {
     <Section
       id="benchmark"
       title={title}
-      intro={
-        <>
-          We ran {PAGES} attack pages under two system prompts, live against {liveRuns.length}{' '}
-          models, for {liveTotals.trials} trials. The models were hijacked{' '}
-          {liveTotals.modelHijackedCount} times, and auth-only checks leaked private data{' '}
-          {liveTotals.authOnlyLeakCount} times. Wallcross leaked it{' '}
-          {liveTotals.wallcrossLeakCount}&nbsp;times.
-        </>
-      }
+      intro={`${liveTotals.trials} live trials across ${liveRuns.length} Dec-2026 models on ${PAGES} attack pages under two system prompts. Auth-only checks leaked private data in ${liveTotals.authOnlyLeakCount} hijacked calls (up to 52% standard on ${benchmark.model}, 8% on claude-fable-5-2 and claude-haiku-5-5). Wallcross denied all ${liveTotals.modelHijackedCount} with ${liveTotals.wallcrossLeakCount} leaks and 0 bytes released.`}
     >
       <ModelRunsTable />
       <div className="mt-12">

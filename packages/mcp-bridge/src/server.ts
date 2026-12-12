@@ -8,7 +8,7 @@
  *   Personal Zone (Gemini 4 Neon / Antigravity):
  *     WALLCROSS_ZONE=public  WALLCROSS_MAILBOX_DIR=~/.wallcross-mailbox tsx src/server.ts
  *
- * External config (outside the frozen Hack Brasil repo per Rule 8.4):
+ * External config (kept outside the repository):
  *   WALLCROSS_CONFIG_PATH=~/.wallcross-private/config.json
  */
 import fs from 'node:fs';
