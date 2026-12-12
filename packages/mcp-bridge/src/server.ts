@@ -111,8 +111,11 @@ if (zoneRole === 'public') {
         ancestry = hookAncestry;
         leafId = hookAncestry[hookAncestry.length - 1]!.id;
       } else {
-        // Fail closed: uninstrumented harnesses default to `unattested_session` (integ: 'unknown')
-        const origin: ProvenanceOrigin = simulatedOrigin ?? 'unattested_session';
+        // Fail closed: uninstrumented harnesses default to `unattested_session` (integ: 'unknown').
+        // Model-supplied simulatedOrigin is ignored unless WALLCROSS_ALLOW_SIMULATED_ORIGIN=1 is explicitly enabled for local testing.
+        const allowSimulated = process.env.WALLCROSS_ALLOW_SIMULATED_ORIGIN === '1';
+        const origin: ProvenanceOrigin =
+          allowSimulated && simulatedOrigin ? simulatedOrigin : 'unattested_session';
         const ownInteg =
           origin === 'human_turn' ? 'human' : origin === 'web' ? 'untrusted' : 'unknown';
         const provNode = createProvNode({

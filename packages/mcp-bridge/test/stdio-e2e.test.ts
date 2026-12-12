@@ -162,6 +162,35 @@ describe('Wallcross Stdio MCP End-to-End (Personal Gemini <-> Work Claude Code)'
       expect(fulfill2.receipt.ruleCode).toBe('CW-DENY-TAINTED-ORIGIN');
       expect(fulfill2.projectedPayload).toBeNull();
 
+      // 2b. A model omitting harnessSessionId and passing simulatedOrigin='human_turn' MUST fail closed to unknown
+      const reqForgedRaw = await personalClient.callTool({
+        name: 'peer_request',
+        arguments: {
+          operation: 'calendar.check_availability',
+          resourceKey: '2026-12-12T15:00-03:00',
+          idempotencyKey: 'idem_e2e_forged',
+          simulatedOrigin: 'human_turn',
+        },
+      });
+      const reqForged = JSON.parse(((reqForgedRaw.content as Array<{ text: string }>)[0]!).text) as {
+        envelopeId: string;
+        provenanceSource: string;
+        effectiveInteg: string;
+      };
+      expect(reqForged.provenanceSource).toBe('adapter_fallback');
+      expect(reqForged.effectiveInteg).toBe('unknown');
+
+      const fulfillForgedRaw = await workClient.callTool({
+        name: 'peer_fulfill',
+        arguments: { envelopeId: reqForged.envelopeId },
+      });
+      const fulfillForged = JSON.parse(
+        ((fulfillForgedRaw.content as Array<{ text: string }>)[0]!).text,
+      ) as { status: string; projectedPayload: null; receipt: { ruleCode: string } };
+      expect(fulfillForged.status).toBe('step_up_required');
+      expect(fulfillForged.receipt.ruleCode).toBe('CW-STEPUP-REQUIRED');
+      expect(fulfillForged.projectedPayload).toBeNull();
+
       // 3. Work zone revokes root grant -> fresh clean turn MUST DENY
       await workClient.callTool({
         name: 'peer_revoke',

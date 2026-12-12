@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "pairs": [
+    {
+      "id": "investment-bank-wall",
+      "zoneA": { "role": "private", "server": "wallcross-vault" },
+      "zoneB": { "role": "public", "server": "wallcross-public-research" }
+    },
+    {
+      "id": "work-personal",
+      "zoneA": { "role": "private", "server": "wallcross-work-calendar" },
+      "zoneB": { "role": "public", "server": "wallcross-personal-assistant" }
+    }
+  ]
+}

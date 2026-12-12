@@ -10,11 +10,21 @@
   ],
   "scripts": {
     "test": "npm test --workspace=@wallcross/core",
+    "test:e2e:offline": "vitest run packages/core/test/autonomous-sim.test.ts",
+    "benchmark:utility": "tsx scripts/benchmark-utility.ts",
+    "mcp:init": "tsx scripts/generate-mcp-config.ts",
     "test:all": "npm test --workspaces --if-present",
-    "typecheck": "npm run typecheck --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present && tsc -p scripts/tsconfig.json",
     "dev:web": "npm run dev --workspace=@wallcross/web",
     "build:web": "npm run build --workspace=@wallcross/web",
     "mcp:bridge": "npm run start --workspace=@wallcross/mcp-bridge"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.0",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.2",
+    "vitest": "^4.1.12",
+    "zod": "^4.6.7"
   },
   "engines": {
     "node": ">=20.0.0"
