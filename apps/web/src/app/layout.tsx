@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { IBM_Plex_Mono, Inter } from 'next/font/google';
+import { OG_IMAGE, SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, SITE_URL } from '@/lib/site';
 import './globals.css';
 
 const inter = Inter({
@@ -15,14 +16,11 @@ const ibmPlexMono = IBM_Plex_Mono({
   display: 'swap',
 });
 
-const title = 'Wallcross | Information barriers for AI agents';
-const description =
-  'Wallcross stops indirect prompt injection from leaking private data between AI agents. Built for investment banks, law firms, and enterprise AI teams.';
-
 export const metadata: Metadata = {
-  metadataBase: new URL('https://wallcross.vercel.app'),
-  title,
-  description,
+  // No `metadataBase` on purpose. With one set, Next rewrites a root-path canonical and og:url
+  // to the bare origin, which drops the trailing slash. Every URL here is absolute instead.
+  title: SITE_TITLE,
+  description: SITE_DESCRIPTION,
   keywords: [
     'AI agent security',
     'indirect prompt injection',
@@ -34,9 +32,21 @@ export const metadata: Metadata = {
     'capability tokens',
     'data leak prevention',
   ],
-  alternates: { canonical: '/' },
-  openGraph: { title, description, url: '/', siteName: 'Wallcross', type: 'website' },
-  twitter: { card: 'summary', title, description },
+  alternates: { canonical: SITE_URL },
+  openGraph: {
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+    url: SITE_URL,
+    siteName: SITE_NAME,
+    type: 'website',
+    images: [OG_IMAGE],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+    images: [{ url: OG_IMAGE.url, alt: OG_IMAGE.alt }],
+  },
   robots: { index: true, follow: true },
 };
 

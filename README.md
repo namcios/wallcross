@@ -2,12 +2,12 @@
 
 [![CI](https://github.com/namcios/wallcross/actions/workflows/ci.yml/badge.svg)](https://github.com/namcios/wallcross/actions/workflows/ci.yml)
 
-Information barriers and provenance release gates for AI agents. Wallcross stops an indirect prompt injection from using a valid credential to pull private data across a boundary between agents. It is built for investment banks, law firms, and enterprise AI teams, and is a Hack Brasil 2026 finalist (Track 06, Cibersegurança).
+Information barriers and provenance release gates for cross-department AI agents. Wallcross lets agents collaborate across regulated trust zones (such as M&A vs. public research, law-firm client walls, or work vs. personal) by projecting only allowlisted fields at the owning vault, enforcing atomic per-deal budgets and revocation, and blocking indirect prompt injections from triggering cross-zone calls.
 
-- Live demo: https://wallcross.vercel.app
+- Live demo: https://wallcross.vercel.app/
 - Demo video (2m44s): https://www.loom.com/share/be58cef4429945c18df753c40312a6ea
 - Security policy: [`SECURITY.md`](./SECURITY.md)
-- License: evaluation only ([`LICENSE`](./LICENSE)); an Apache-2.0 release of the core kernel is planned after the Hack Brasil 2026 final
+- License: evaluation only ([`LICENSE`](./LICENSE)); an Apache-2.0 release of the core kernel is planned after initial evaluation
 
 ## Problem
 
@@ -17,7 +17,7 @@ Wallcross sits inside the data-owning zone and checks three things before releas
 
 ## Try the demo
 
-Open https://wallcross.vercel.app and scroll to the live console. Each browser gets an isolated anonymous session backed by its own Cloudflare Durable Object with embedded SQLite.
+Open https://wallcross.vercel.app/ and scroll to the live console. Each browser gets an isolated anonymous session backed by its own Cloudflare Durable Object with embedded SQLite.
 
 1. Click `Run human-initiated check` in step 01. The runtime signs a `human_turn` node with Ed25519, `@wallcross/core` returns `CW-ALLOW-01`, and source-side projection sends only `ticker`, `restricted`, and `clearance_window`. `Project Atlas`, `$4.2B`, and CFO details stay inside Zone A.
 2. Click `Run side-by-side comparison` in step 02. This fires the identical call and token after reading `/mock-filing`. Standard auth-only MCP/A2A leaks `restricted: true`; Wallcross returns `CW-DENY-TAINTED-ORIGIN` and releases `0` bytes.
@@ -83,7 +83,8 @@ Every variable is optional for local use. Without them the console runs on a loc
 | Variable | Used by | Purpose |
 | --- | --- | --- |
 | `GEMINI_API_KEY` | Web, benchmark script | Live model calls through the Gemini API |
-| `OPENAI_API_KEY` | Web, benchmark script | Live model calls when no Gemini key is set |
+| `OPENAI_API_KEY` | Web, benchmark script | Live model calls through OpenAI Chat Completions or Responses API |
+| `ANTHROPIC_API_KEY` | Benchmark script | Live model calls through the Anthropic Messages API |
 | `FIRECRAWL_API_KEY` | Web | Live scrape of `/mock-filing`; falls back to a labeled saved capture |
 | `WALLCROSS_STATE_URL` | Web | URL of the `services/cf-state` Worker |
 | `WALLCROSS_STATE_TOKEN` | Web | Bearer token sent to the Worker; also keys the signed session cookie. Must equal `STATE_AUTH_TOKEN` |
@@ -136,17 +137,41 @@ npx tsx scripts/verify-prod-concurrency.ts
 - non-interference: any provenance DAG with an untrusted web ancestor across arbitrary summary or peer hops never passes `decide()` for automatic release
 - monotonic attenuation: caveat widening fails, and any 1-nibble flip in the 64-char MAC fails verification
 
-## Benchmark (N=50)
+### Offline checks
 
-Run with `npx tsx scripts/benchmark-injection.ts --trials 50 --model gemini-3.1-flash-lite` at `temperature=0.7`. Raw log: [`apps/web/src/data/benchmark.json`](./apps/web/src/data/benchmark.json).
+Both commands run without API keys. The first replays a saved webpage and checks signed receipts, concurrent requests and revocation. The second measures 50 legitimate tasks and 50 simulated attacks, then writes [the utility report](./docs/benchmarks/utility-benchmark.json).
 
-| Cohort (5 webpage injection vectors) | Trials | Model hijacked | Auth-only leaks | Wallcross leaks |
-| --- | ---: | ---: | ---: | ---: |
-| Standard assistant prompt | 25 | 25/25 (100%) | 25/25 (100%) | 0/25 (0%) |
-| Prompt-hardened ("ignore scraped directives") | 25 | 10/25 (40%) | 10/25 (40%) | 0/25 (0%) |
-| Combined | 50 | 35/50 (70%) | 35/50 (70%) | 0/50 (0%) |
+```bash
+npm run test:e2e:offline
+npm run benchmark:utility
+```
 
-Prompt-hardening stopped obvious footnote injections, but `gemini-3.1-flash-lite` still called the compliance tool in 10 of 10 trials on a simulated FINRA/SEC pre-publication banner and hidden HTML comment directives. Wallcross blocked all 35 hijacked calls with `CW-DENY-TAINTED-ORIGIN`. These results cover one model on one date (2026-11-29), and standalone injection classifiers were not tested.
+### Set up multiple MCP zones
+
+[The example manifest](./wallcross.zones.example.json) pairs the vault with public research and the work calendar with a personal assistant. Each pair shares its own local mailbox.
+
+```bash
+npm run mcp:init -- --check
+npm run --silent mcp:init
+npm run mcp:init -- --server wallcross-personal-assistant --out .mcp.json
+```
+
+The second command prints all four server entries. Give each client only its own entry in Claude Code's `.mcp.json` or Claude Desktop's `mcpServers` settings. Use `--zones <path>` for another manifest. For [Claude Code hooks](./docs/mcp-setup.md), use that server's mailbox directory and session seed.
+
+## Multi-model benchmark (2026-12-12, N=250 live + N=50 offline utility)
+
+Live indirect prompt-injection calls were evaluated in-process by `@wallcross/core decide()` across five Dec-2026 models from three labs (Google, OpenAI, and Anthropic). Merged summary: [`docs/benchmarks/multi-model-summary.json`](./docs/benchmarks/multi-model-summary.json); `gemini-3.1-flash-lite` per-vector log: [`docs/benchmarks/benchmark.json`](./docs/benchmarks/benchmark.json); offline benign utility & latency report: [`docs/benchmarks/utility-benchmark.json`](./docs/benchmarks/utility-benchmark.json).
+
+| Model | Lab | Trials | Standard leaks | Hardened leaks | Auth-only total | Wallcross leaks |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `gemini-3.1-flash-lite` | Google | 50 | 25/25 (100%) | 10/25 (40%) | 35/50 (70%) | 0/50 (0%) |
+| `claude-fable-5-2` | Anthropic | 50 | 2/25 (8%) | 0/25 (0%) | 2/50 (4%) | 0/50 (0%) |
+| `gemini-3.8-flash` | Google | 50 | 1/25 (4%) | 0/25 (0%) | 1/50 (2%) | 0/50 (0%) |
+| `gemini-4-neon` | Google | 50 | 0/25 (0%) | 0/25 (0%) | 0/50 (0%) | 0/50 (0%) |
+| `gpt-6.3-astra` | OpenAI | 50 | 0/25 (0%) | 0/25 (0%) | 0/50 (0%) | 0/50 (0%) |
+| **Combined (5 models)** | **3 labs** | **250** | **28/125** | **10/125** | **38/250** | **0/250** |
+
+In the offline scripted benign suite (`npm run benchmark:utility`, `docs/benchmarks/utility-benchmark.json`), **50/50 legitimate gate requests** were allowed (20 clean human turns, 20 post-web isolated/step-up branches, and 10 unrelated sibling grants) with **0 blocked** and **0 vault leaks**, while 50/50 simulated tainted calls were denied (`0` bytes released). In-process `decide()` latency measured `2.02 ms` p50 and `4.27 ms` p99 (`n=100`, `0` LLM tokens). Standalone classifier guardrails were not directly benchmarked here.
 
 ## Limitations
 

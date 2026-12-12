@@ -2,14 +2,11 @@
 
 import { useEffect, useState } from 'react';
 import type { DecisionReceipt, ProvNode } from '@wallcross/core';
-import type benchmarkData from '@/data/benchmark.json';
+import { samplingLabel, type BenchmarkSummary } from '@/lib/benchmarks';
 import type { PublicSessionSnapshot, RunScenarioOutput, ScenarioId } from '@/lib/server-store';
 
 type DomainView = 'chinese_wall' | 'work_personal';
 type InspectorTab = 'receipts' | 'handles' | 'benchmark' | 'mcp';
-
-/** Aggregates only. The 50 raw trial rows stay on the server. */
-export type BenchmarkSummary = Omit<typeof benchmarkData, 'results'>;
 
 function createSessionId(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
@@ -1011,7 +1008,7 @@ export default function WallcrossConsole({ benchmark }: { benchmark: BenchmarkSu
                     </p>
                     <p className="mt-1 text-xs leading-5 text-[#5E5D56]">
                       {benchmark.trials} live trials across 5 webpage prompt-injection vectors
-                      at temperature {benchmark.temperature}. Even with an explicit
+                      at {samplingLabel(benchmark.temperature)}. Even with an explicit
                       prompt-hardened system instruction telling the model to ignore external page
                       directives, Auth-Only leaked MNPI in{' '}
                       {benchmark.cohorts.promptHardened.authOnlyLeakCount}/

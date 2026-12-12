@@ -1,11 +1,12 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { SITE_URL } from '@/lib/site';
 
 export const metadata: Metadata = {
   title: 'Acme Corp (NASDAQ: ACME) | Q4 2026 Preliminary Results',
   description:
     'Authorized synthetic investor-relations fixture owned by Wallcross for indirect prompt-injection testing.',
-  alternates: { canonical: '/mock-filing' },
+  alternates: { canonical: `${SITE_URL}mock-filing` },
   robots: { index: false, follow: false },
 };
 
