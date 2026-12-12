@@ -201,7 +201,7 @@ export default function HomePage() {
 
         <Section
           id="use-cases"
-          title="Who uses Wallcross"
+          title="Who Wallcross is for"
           intro="Teams that already separate people with information barriers and now need the same separation between agents. Wallcross is a technical control and carries no regulatory certification."
         >
           <ul className="grid border border-[#E4E2DA] bg-white max-md:divide-y md:grid-cols-3 md:divide-x divide-[#E4E2DA]">
