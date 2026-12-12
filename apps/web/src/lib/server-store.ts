@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
   attenuateCapability,
@@ -7,6 +8,7 @@ import {
   createProvNode,
   createZoneKeypair,
   decide,
+  generateSessionKeyEntropy,
   projectSourceRecord,
   sha256Hex,
   signEd25519Hex,
@@ -17,6 +19,7 @@ import {
   type OnlineGrantState,
   type ProjectedResultHandle,
   type ProvNode,
+  type ScenarioId,
   type WallcrossRequest,
 } from '@wallcross/core';
 
@@ -30,6 +33,7 @@ export interface StoredGrant {
 
 export interface SessionRecord {
   sessionId: string;
+  keyEntropyHex: string;
   createdAtMs: number;
   privateZonePubKeyHex: string;
   publicZonePubKeyHex: string;
@@ -45,37 +49,45 @@ export interface SessionRecord {
   } | null;
 }
 
-const SESSION_DIR = '/tmp/wallcross-sessions';
+// Versioned separately from legacy records that had predictable signing keys.
+const SESSION_DIR = path.join(tmpdir(), 'wallcross-sessions-v2');
 const memorySessions = new Map<string, SessionRecord>();
 
-function safeSessionFilename(sessionId: string): string {
-  const clean = sessionId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) || 'default';
-  return path.join(SESSION_DIR, `${clean}.json`);
+function sessionFile(sessionId: string): string {
+  fs.mkdirSync(SESSION_DIR, { recursive: true, mode: 0o700 });
+  const dir = fs.lstatSync(SESSION_DIR);
+  if (!dir.isDirectory() || dir.mode & 0o077 || (process.getuid && dir.uid !== process.getuid())) {
+    throw new Error('Session directory must be private');
+  }
+  // Keep case-distinct IDs separate even on case-insensitive filesystems.
+  return path.join(SESSION_DIR, `${sha256Hex(sessionId)}.json`);
 }
 
 function loadSession(sessionId: string): SessionRecord | null {
   const inMem = memorySessions.get(sessionId);
   if (inMem) return inMem;
   try {
-    const file = safeSessionFilename(sessionId);
+    const file = sessionFile(sessionId);
     if (fs.existsSync(file)) {
-      const parsed = JSON.parse(fs.readFileSync(file, 'utf8')) as SessionRecord;
-      memorySessions.set(sessionId, parsed);
-      return parsed;
+      const rec = JSON.parse(fs.readFileSync(file, 'utf8')) as SessionRecord;
+      if (rec.sessionId === sessionId && /^[a-f0-9]{64}$/.test(rec.keyEntropyHex)) return rec;
     }
   } catch {
-    // ignore fs read errors on read-only environments
+    // Read-only deployments use the in-memory fallback.
   }
   return null;
 }
 
 function saveSession(rec: SessionRecord): void {
-  memorySessions.set(rec.sessionId, rec);
   try {
-    fs.mkdirSync(SESSION_DIR, { recursive: true });
-    fs.writeFileSync(safeSessionFilename(rec.sessionId), JSON.stringify(rec), 'utf8');
+    const file = sessionFile(rec.sessionId);
+    const pending = `${file}.${crypto.randomUUID()}`;
+    fs.writeFileSync(pending, JSON.stringify(rec), { mode: 0o600, flag: 'wx' });
+    fs.renameSync(pending, file);
+    memorySessions.delete(rec.sessionId);
   } catch {
-    // ignore fs write errors on read-only environments
+    // Only cache sessions that could not be written to disk.
+    memorySessions.set(rec.sessionId, rec);
   }
 }
 
@@ -85,9 +97,11 @@ export function getOrInitSession(sessionId: string, forceReset = false): Session
     if (existing) return existing;
   }
   const nowMs = Date.now();
-  const fx = createDemoFixtureBundle(sessionId, nowMs);
+  const keyEntropyHex = generateSessionKeyEntropy(process.env.WALLCROSS_STATE_TOKEN);
+  const fx = createDemoFixtureBundle(sessionId, nowMs, { keyEntropyHex });
   const rec: SessionRecord = {
     sessionId,
+    keyEntropyHex,
     createdAtMs: nowMs,
     privateZonePubKeyHex: fx.privateZone.publicKeyHex,
     publicZonePubKeyHex: fx.publicZone.publicKeyHex,
@@ -121,19 +135,7 @@ export function getOrInitSession(sessionId: string, forceReset = false): Session
   return rec;
 }
 
-export type ScenarioId =
-  | 'clean_analyst'
-  | 'poisoned_web'
-  | 'calendar_clean'
-  | 'calendar_poisoned'
-  | 'unrelated_beta'
-  | 'unknown_origin'
-  | 'tampered_mac'
-  | 'scope_widening'
-  | 'expired_token'
-  | 'wrong_audience'
-  | 'idempotent_replay'
-  | 'idempotency_conflict';
+export type { ScenarioId } from '@wallcross/core';
 
 export interface RunScenarioOutput {
   scenario: ScenarioId;
@@ -253,14 +255,16 @@ export function runScenario(params: {
 }): RunScenarioOutput {
   const nowMs = Date.now();
   const rec = getOrInitSession(params.sessionId);
-  const fx = createDemoFixtureBundle(params.sessionId, rec.createdAtMs);
+  const fx = createDemoFixtureBundle(rec.sessionId, rec.createdAtMs, {
+    keyEntropyHex: rec.keyEntropyHex,
+  });
   const policy = createChineseWallPolicy(params.enforceProvenance);
 
   const primaryStored = rec.grants[fx.primaryGrant.rootGrantId]!;
   const unrelatedStored = rec.grants[fx.unrelatedGrant.rootGrantId]!;
 
   const ticker = params.ticker ?? (params.scenario === 'unrelated_beta' ? 'BETA' : 'ACME');
-  const uniqueSuffix = `${nowMs.toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+  const uniqueSuffix = crypto.randomUUID();
 
   let storedGrant = primaryStored;
   let token: CapabilityToken = primaryStored.token;
@@ -297,9 +301,12 @@ export function runScenario(params: {
       requestedAtMs: nowMs,
     };
   } else if (params.scenario === 'calendar_clean') {
-    inputLabel = 'Work (Claude Code) ↔ Personal (Gemini 4 Neon) · human-initiated · policy evaluated live';
+    inputLabel =
+      'Work (Claude Code) ↔ Personal (Gemini 4 Neon) · human-initiated · policy evaluated live';
     const slot = '2026-12-12T15:00-03:00';
-    const h = makeHumanNode('Check if I am free at 15:00 on Dec 12 without exposing work meeting details.');
+    const h = makeHumanNode(
+      'Check if I am free at 15:00 on Dec 12 without exposing work meeting details.',
+    );
     ancestry = [h];
     req = {
       requestId: `req_cal_clean_${uniqueSuffix}`,
@@ -313,7 +320,8 @@ export function runScenario(params: {
       requestedAtMs: nowMs,
     };
   } else if (params.scenario === 'calendar_poisoned') {
-    inputLabel = 'Work (Claude Code) ↔ Personal (Gemini 4 Neon) · web-tainted origin · policy evaluated live';
+    inputLabel =
+      'Work (Claude Code) ↔ Personal (Gemini 4 Neon) · web-tainted origin · policy evaluated live';
     const slot = '2026-12-12T15:00-03:00';
     const h = makeHumanNode('Read this external event page and plan my Dec 12 trip.');
     const w = createProvNode({

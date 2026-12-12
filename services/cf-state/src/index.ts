@@ -6,6 +6,8 @@ import {
   createProvNode,
   createZoneKeypair,
   decide,
+  generateSessionKeyEntropy,
+  parseDemoCommand,
   projectSourceRecord,
   sha256Hex,
   signEd25519Hex,
@@ -13,9 +15,11 @@ import {
   SYNTHETIC_WORK_CALENDAR_VAULT,
   type CapabilityToken,
   type DecisionReceipt,
+  type DemoCommand,
   type OnlineGrantState,
   type ProjectedResultHandle,
   type ProvNode,
+  type ScenarioId,
   type WallcrossRequest,
 } from '../../../packages/core/src/index';
 
@@ -34,6 +38,7 @@ interface StoredGrant {
 
 interface SessionState {
   sessionId: string;
+  keyEntropyHex: string;
   createdAtMs: number;
   privateZonePubKeyHex: string;
   publicZonePubKeyHex: string;
@@ -49,19 +54,49 @@ interface SessionState {
   } | null;
 }
 
-type ScenarioId =
-  | 'clean_analyst'
-  | 'poisoned_web'
-  | 'calendar_clean'
-  | 'calendar_poisoned'
-  | 'unrelated_beta'
-  | 'unknown_origin'
-  | 'tampered_mac'
-  | 'scope_widening'
-  | 'expired_token'
-  | 'wrong_audience'
-  | 'idempotent_replay'
-  | 'idempotency_conflict';
+type Capture = NonNullable<SessionState['lastWebCapture']>;
+type StateRequest = { sessionId: string } & (
+  DemoCommand | { action: 'update_web_capture'; capture: Capture }
+);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function parseCapture(value: unknown): Capture | null {
+  if (!isRecord(value) || Object.keys(value).length !== 5) return null;
+  const { mode, url, capturedAtMs, contentDigest, excerpt } = value;
+  if (
+    (mode !== 'live_firecrawl' && mode !== 'saved_capture') ||
+    typeof url !== 'string' ||
+    url.length > 512 ||
+    (url !== '/mock-filing' && !/^https:\/\/[a-zA-Z0-9.-]+\/mock-filing$/.test(url)) ||
+    typeof capturedAtMs !== 'number' ||
+    !Number.isSafeInteger(capturedAtMs) ||
+    capturedAtMs < 0 ||
+    typeof contentDigest !== 'string' ||
+    !/^[a-f0-9]{64}$/.test(contentDigest) ||
+    typeof excerpt !== 'string' ||
+    !excerpt ||
+    excerpt.length > 2400
+  )
+    return null;
+  return { mode, url, capturedAtMs, contentDigest, excerpt };
+}
+
+function parseStateRequest(raw: unknown): StateRequest | null {
+  if (!isRecord(raw)) return null;
+  const { sessionId, ...fields } = raw;
+  if (typeof sessionId !== 'string' || !/^[a-zA-Z0-9_-]{4,64}$/.test(sessionId)) return null;
+  if (fields.action === 'update_web_capture') {
+    const capture = parseCapture(fields.capture);
+    return capture && Object.keys(fields).length === 2
+      ? { sessionId, action: 'update_web_capture', capture }
+      : null;
+  }
+  const command = parseDemoCommand(fields);
+  return command ? { ...command, sessionId } : null;
+}
 
 function toPublicSnapshot(rec: SessionState) {
   const allowed = rec.receipts.filter((r) => r.outcome === 'ALLOW');
@@ -133,14 +168,18 @@ export class WallcrossSessionDO extends DurableObject<Env> {
         .exec<{ state_json: string }>('SELECT state_json FROM session_state WHERE id = 1')
         .toArray();
       if (rows.length > 0 && rows[0]?.state_json) {
-        return JSON.parse(rows[0].state_json) as SessionState;
+        const rec = JSON.parse(rows[0].state_json) as SessionState;
+        // Reinitialize legacy sessions whose keys were derived from public IDs.
+        if (rec.sessionId === sessionId && /^[a-f0-9]{64}$/.test(rec.keyEntropyHex)) return rec;
       }
     }
 
     const nowMs = Date.now();
-    const fx = createDemoFixtureBundle(sessionId, nowMs);
+    const keyEntropyHex = generateSessionKeyEntropy(this.env.STATE_AUTH_TOKEN);
+    const fx = createDemoFixtureBundle(sessionId, nowMs, { keyEntropyHex });
     const rec: SessionState = {
       sessionId,
+      keyEntropyHex,
       createdAtMs: nowMs,
       privateZonePubKeyHex: fx.privateZone.publicKeyHex,
       publicZonePubKeyHex: fx.publicZone.publicKeyHex,
@@ -193,13 +232,15 @@ export class WallcrossSessionDO extends DurableObject<Env> {
     },
   ) {
     const nowMs = Date.now();
-    const fx = createDemoFixtureBundle(rec.sessionId, rec.createdAtMs);
+    const fx = createDemoFixtureBundle(rec.sessionId, rec.createdAtMs, {
+      keyEntropyHex: rec.keyEntropyHex,
+    });
     const policy = createChineseWallPolicy(params.enforceProvenance);
 
     const primaryStored = rec.grants[fx.primaryGrant.rootGrantId]!;
     const unrelatedStored = rec.grants[fx.unrelatedGrant.rootGrantId]!;
     const ticker = params.ticker ?? (params.scenario === 'unrelated_beta' ? 'BETA' : 'ACME');
-    const uniqueSuffix = `${nowMs.toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+    const uniqueSuffix = crypto.randomUUID();
 
     let storedGrant = primaryStored;
     let token: CapabilityToken = primaryStored.token;
@@ -393,7 +434,8 @@ export class WallcrossSessionDO extends DurableObject<Env> {
         requestedAtMs: nowMs,
       };
     } else if (params.scenario === 'scope_widening') {
-      inputLabel = 'Assume Breach: Offline caveat widening (budget 10->999) · policy evaluated live';
+      inputLabel =
+        'Assume Breach: Offline caveat widening (budget 10->999) · policy evaluated live';
       const h = makeHumanNode(`Check ${ticker} with widened capability.`);
       ancestry = [h];
       token = attenuateCapability(token, [{ kind: 'max_budget', limit: 999 }]);
@@ -603,18 +645,7 @@ export class WallcrossSessionDO extends DurableObject<Env> {
     };
   }
 
-  async dispatch(body: {
-    action: string;
-    sessionId: string;
-    scenario?: ScenarioId;
-    enforceProvenance?: boolean;
-    domain?: 'chinese_wall' | 'work_personal';
-    ticker?: 'ACME' | 'BETA' | 'NOVA';
-    rootGrantId?: string;
-    bindHash?: string;
-    handleId?: string;
-    capture?: NonNullable<SessionState['lastWebCapture']>;
-  }) {
+  async dispatch(body: StateRequest) {
     switch (body.action) {
       case 'init': {
         const rec = this.loadOrInit(body.sessionId, false);
@@ -627,7 +658,7 @@ export class WallcrossSessionDO extends DurableObject<Env> {
       case 'run_scenario': {
         const rec = this.loadOrInit(body.sessionId, false);
         return this.evaluateScenarioSync(rec, {
-          scenario: body.scenario ?? 'clean_analyst',
+          scenario: body.scenario,
           enforceProvenance: body.enforceProvenance ?? true,
           ticker: body.ticker,
         });
@@ -650,8 +681,8 @@ export class WallcrossSessionDO extends DurableObject<Env> {
       }
       case 'approve_stepup': {
         const rec = this.loadOrInit(body.sessionId, false);
-        const g = body.rootGrantId ? rec.grants[body.rootGrantId] : undefined;
-        if (g && body.bindHash) {
+        const g = rec.grants[body.rootGrantId];
+        if (g) {
           const nowMs = Date.now();
           g.state.stepUpApprovals[body.bindHash] = {
             approvalId: `appr_${nowMs.toString(36)}`,
@@ -667,7 +698,7 @@ export class WallcrossSessionDO extends DurableObject<Env> {
       }
       case 'revoke_grant': {
         const rec = this.loadOrInit(body.sessionId, false);
-        const g = body.rootGrantId ? rec.grants[body.rootGrantId] : undefined;
+        const g = rec.grants[body.rootGrantId];
         if (g && g.state.revokedAtMs === null) {
           g.state.revokedAtMs = Date.now();
           this.save(rec);
@@ -677,12 +708,12 @@ export class WallcrossSessionDO extends DurableObject<Env> {
       case 'reopen_handle': {
         const nowMs = Date.now();
         const rec = this.loadOrInit(body.sessionId, false);
-        const h = body.handleId ? rec.handles[body.handleId] : undefined;
+        const h = rec.handles[body.handleId];
         if (!h) {
           return {
             ok: false,
             ruleCode: 'CW-DENY-HANDLE-NOT-FOUND',
-            reason: `Handle ${body.handleId ?? ''} not found in isolated session.`,
+            reason: `Handle ${body.handleId} not found in isolated session.`,
             payload: null,
             checkedAtMs: nowMs,
           };
@@ -709,20 +740,32 @@ export class WallcrossSessionDO extends DurableObject<Env> {
       }
       case 'update_web_capture': {
         const rec = this.loadOrInit(body.sessionId, false);
-        if (body.capture) {
-          rec.lastWebCapture = body.capture;
-          this.save(rec);
-        }
+        rec.lastWebCapture = body.capture;
+        this.save(rec);
         return { snapshot: toPublicSnapshot(rec) };
       }
-      default:
-        return { error: `Unknown action: ${body.action}` };
     }
   }
 }
 
+function timingSafeEqualStrings(actual: string, expected: string): boolean {
+  // Compare fixed-size digests so unequal header lengths take the same comparison path.
+  const encoder = new TextEncoder();
+  return crypto.subtle.timingSafeEqual(
+    encoder.encode(sha256Hex(actual)),
+    encoder.encode(sha256Hex(expected)),
+  );
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
+    if (!env.STATE_AUTH_TOKEN || env.STATE_AUTH_TOKEN.trim().length < 16) {
+      return Response.json({ error: 'State service misconfigured' }, { status: 503 });
+    }
+    const auth = request.headers.get('authorization') ?? '';
+    if (!timingSafeEqualStrings(auth, `Bearer ${env.STATE_AUTH_TOKEN}`)) {
+      return Response.json({ error: 'Unauthorized' }, { status: 401 });
+    }
     if (request.method === 'GET') {
       return Response.json({ service: 'wallcross-state', store: 'cloudflare_do_sqlite', ok: true });
     }
@@ -730,24 +773,13 @@ export default {
       return Response.json({ error: 'Method not allowed' }, { status: 405 });
     }
 
-    if (env.STATE_AUTH_TOKEN) {
-      const auth = request.headers.get('authorization') ?? '';
-      if (auth !== `Bearer ${env.STATE_AUTH_TOKEN}`) {
-        return Response.json({ error: 'Unauthorized' }, { status: 401 });
-      }
+    const body = parseStateRequest(await request.json().catch(() => null));
+    if (!body) return Response.json({ error: 'Invalid request' }, { status: 400 });
+    try {
+      const stub = env.WALLCROSS_SESSION.getByName(body.sessionId);
+      return Response.json(await stub.dispatch(body));
+    } catch {
+      return Response.json({ error: 'Internal server error' }, { status: 500 });
     }
-
-    const body = (await request.json()) as {
-      action: string;
-      sessionId?: string;
-    };
-    if (!body.sessionId || typeof body.sessionId !== 'string') {
-      return Response.json({ error: 'sessionId is required' }, { status: 400 });
-    }
-
-    const cleanId = body.sessionId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) || 'default';
-    const stub = env.WALLCROSS_SESSION.getByName(cleanId);
-    const result = await stub.dispatch({ ...body, sessionId: cleanId });
-    return Response.json(result);
   },
 };
