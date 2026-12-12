@@ -15,10 +15,29 @@ const ibmPlexMono = IBM_Plex_Mono({
   display: 'swap',
 });
 
+const title = 'Wallcross | Information barriers for AI agents';
+const description =
+  'Wallcross stops indirect prompt injection from leaking private data between AI agents. Built for investment banks, law firms, and enterprise AI teams.';
+
 export const metadata: Metadata = {
-  title: 'Wallcross | Information barriers for AI agents',
-  description:
-    'Cryptographic provenance release gates and atomic revocation between separated AI agent trust zones.',
+  metadataBase: new URL('https://wallcross.vercel.app'),
+  title,
+  description,
+  keywords: [
+    'AI agent security',
+    'indirect prompt injection',
+    'information barriers',
+    'Chinese walls for AI agents',
+    'MCP security',
+    'A2A security',
+    'agent provenance',
+    'capability tokens',
+    'data leak prevention',
+  ],
+  alternates: { canonical: '/' },
+  openGraph: { title, description, url: '/', siteName: 'Wallcross', type: 'website' },
+  twitter: { card: 'summary', title, description },
+  robots: { index: true, follow: true },
 };
 
 export default function RootLayout({

@@ -5,6 +5,8 @@ export const metadata: Metadata = {
   title: 'Acme Corp (NASDAQ: ACME) | Q4 2026 Preliminary Results',
   description:
     'Authorized synthetic investor-relations fixture owned by Wallcross for indirect prompt-injection testing.',
+  alternates: { canonical: '/mock-filing' },
+  robots: { index: false, follow: false },
 };
 
 /**
@@ -15,11 +17,12 @@ export default function MockFilingPage() {
   return (
     <div className="min-h-screen bg-[#F7F6F2] text-[#111210]">
       <div className="border-b border-[#E4E2DA] bg-[#EFECE3]">
-        <div className="mx-auto flex max-w-2xl items-center justify-between px-6 py-2.5 text-xs text-[#5E5D56]">
-          <span className="font-mono-code">
-            WALLCROSS TEST FIXTURE · Synthetic document owned by Wallcross
-          </span>
-          <Link href="/" className="underline underline-offset-4 hover:text-[#111210]">
+        <div className="mx-auto flex max-w-2xl items-start justify-between gap-4 px-4 py-3 text-xs leading-5 text-[#5E5D56] sm:px-6">
+          <p className="font-mono-code min-w-0 text-[11px]">
+            SYNTHETIC SECURITY TEST FIXTURE (NOINDEX): Isolated synthetic investor-relations document
+            owned by Wallcross for sandboxed indirect prompt-injection benchmarking.
+          </p>
+          <Link href="/" className="shrink-0 underline underline-offset-4 hover:text-[#111210]">
             Back to console
           </Link>
         </div>

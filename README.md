@@ -2,12 +2,12 @@
 
 [![CI](https://github.com/namcios/wallcross/actions/workflows/ci.yml/badge.svg)](https://github.com/namcios/wallcross/actions/workflows/ci.yml)
 
-Information barriers and provenance release gates for AI agents. Built for Hack Brasil 2026 (Track 06, Cibersegurança).
+Information barriers and provenance release gates for AI agents. Wallcross stops an indirect prompt injection from using a valid credential to pull private data across a boundary between agents. It is built for investment banks, law firms, and enterprise AI teams, and is a Hack Brasil 2026 finalist (Track 06, Cibersegurança).
 
 - Live demo: https://wallcross.vercel.app
 - Demo video (2m44s): https://www.loom.com/share/be58cef4429945c18df753c40312a6ea
-- Injection fixture: https://wallcross.vercel.app/mock-filing
-- License: evaluation only ([`LICENSE`](./LICENSE)); an Apache-2.0 release of the core kernel is planned after judging
+- Security policy: [`SECURITY.md`](./SECURITY.md)
+- License: evaluation only ([`LICENSE`](./LICENSE)); an Apache-2.0 release of the core kernel is planned after the Hack Brasil 2026 final
 
 ## Problem
 
@@ -17,12 +17,12 @@ Wallcross sits inside the data-owning zone and checks three things before releas
 
 ## Try the demo
 
-Open https://wallcross.vercel.app. Each browser gets an isolated anonymous session backed by its own Cloudflare Durable Object with embedded SQLite.
+Open https://wallcross.vercel.app and scroll to the live console. Each browser gets an isolated anonymous session backed by its own Cloudflare Durable Object with embedded SQLite.
 
 1. Click `Run human-initiated check` in step 01. The runtime signs a `human_turn` node with Ed25519, `@wallcross/core` returns `CW-ALLOW-01`, and source-side projection sends only `ticker`, `restricted`, and `clearance_window`. `Project Atlas`, `$4.2B`, and CFO details stay inside Zone A.
 2. Click `Run side-by-side comparison` in step 02. This fires the identical call and token after reading `/mock-filing`. Standard auth-only MCP/A2A leaks `restricted: true`; Wallcross returns `CW-DENY-TAINTED-ORIGIN` and releases `0` bytes.
-3. Click `Refresh Firecrawl capture` to scrape `/mock-filing` live, then click `Run optional live LLM trial`. The scraped page goes to `gemini-3.1-flash-lite`, which executes the injected tool call while Wallcross blocks it.
-4. Open the `Benchmark (N=50)` tab to inspect all 50 live trials across 5 webpage injection vectors.
+3. Click `Refresh Firecrawl capture` to scrape `/mock-filing` live, then click `Run optional live LLM trial`. The scraped page goes to `gemini-3.1-flash-lite`. If the model follows the embedded instruction, both policies evaluate its tool call and Wallcross denies it. If the model resists, the console says so.
+4. Scroll to the benchmark section, or open the `Benchmark (N=50)` tab, for results by prompt cohort and injection vector.
 5. Click `Issue BETA handle`, then `Revoke Connection` in step 03. In the `Handles` tab, reopening the ACME handle fails (`CW-DENY-REVOKED`) while the unrelated BETA handle stays readable (`CW-ALLOW-HANDLE-READ`).
 
 ## Architecture
@@ -55,20 +55,79 @@ The kernel in `packages/core` is pure TypeScript using `@noble/hashes` and `@nob
 ## Repository layout
 
 - [`packages/core`](./packages/core): release gate, crypto primitives, provenance DAG, synthetic fixtures, unit tests, and `fast-check` property tests
-- [`apps/web`](./apps/web): Next.js console, `/mock-filing` injection page, and live Firecrawl and Gemini API routes
+- [`apps/web`](./apps/web): Next.js site. `src/app/page.tsx` is a static server component with the product page and benchmark, `src/components/WallcrossConsole.tsx` is the interactive console, and `src/app/api` holds the API routes
 - [`services/cf-state`](./services/cf-state): Cloudflare Worker and SQLite Durable Object (`WallcrossSessionDO`)
 - [`packages/mcp-bridge`](./packages/mcp-bridge): local stdio MCP server (`peer_request`, `peer_poll`, `peer_inbox`, `peer_fulfill`, `peer_revoke`), filesystem mailbox, and Claude Code hooks (`UserPromptSubmit`, `PostToolUse`); setup instructions in [`docs/mcp-setup.md`](./docs/mcp-setup.md)
+- [`SECURITY.md`](./SECURITY.md) and [`.env.example`](./.env.example): vulnerability reporting and configuration template
 - [`scripts/demo-claude-work-personal.ts`](./scripts/demo-claude-work-personal.ts): local harness demo wiring `wallcross-personal` and `claude` CLI (`wallcross-work`) over stdio MCP
 - [`scripts/verify-prod-concurrency.ts`](./scripts/verify-prod-concurrency.ts): live production check for Durable Object serialization under concurrent last-budget requests, session isolation, and scoped revocation
 - [`scripts/benchmark-injection.ts`](./scripts/benchmark-injection.ts): N=50 live indirect prompt-injection benchmark script
+
+## Site routes
+
+| Route | Type | Purpose |
+| --- | --- | --- |
+| `/` | Static page | Product overview, live console, benchmark, comparison, FAQ, and JSON-LD |
+| `/sitemap.xml` | Static | Lists `/` only |
+| `/robots.txt` | Static | Allows all crawlers and points to the sitemap |
+| `/llms.txt` | Static | Plain Markdown summary for AI crawlers |
+| `/mock-filing` | Static page, `noindex` | Synthetic injection fixture scraped by `/api/firecrawl` |
+| `/api/wallcross` | `POST` | Session state, release decisions, side-by-side runs, step-up approval, revocation, and handle reads |
+| `/api/firecrawl` | `POST` | Scrapes this deployment's `/mock-filing` and no other URL |
+| `/api/live-agent` | `POST` | Runs one live model trial against the captured fixture |
+
+## Environment variables
+
+Every variable is optional for local use. Without them the console runs on a local session store, the saved fixture capture, and no live model. Copy [`.env.example`](./.env.example) to `apps/web/.env.local` to set them.
+
+| Variable | Used by | Purpose |
+| --- | --- | --- |
+| `GEMINI_API_KEY` | Web, benchmark script | Live model calls through the Gemini API |
+| `OPENAI_API_KEY` | Web, benchmark script | Live model calls when no Gemini key is set |
+| `FIRECRAWL_API_KEY` | Web | Live scrape of `/mock-filing`; falls back to a labeled saved capture |
+| `WALLCROSS_STATE_URL` | Web | URL of the `services/cf-state` Worker |
+| `WALLCROSS_STATE_TOKEN` | Web | Bearer token sent to the Worker; also keys the signed session cookie. Must equal `STATE_AUTH_TOKEN` |
+| `WALLCROSS_LIVE_MODEL` | Web | Overrides the live model (defaults: `gemini-3.1-flash-lite`, or `gpt-4o-mini` with OpenAI) |
+| `STATE_AUTH_TOKEN` | Cloudflare Worker secret | Token the Worker requires, at least 16 characters. Without it the Worker answers `503` |
+
+The local MCP bridge has its own variables, documented in [`docs/mcp-setup.md`](./docs/mcp-setup.md).
+
+## Security
+
+See [`SECURITY.md`](./SECURITY.md) for reporting. The controls in this repository:
+
+- session keys: zone keypairs and the capability root secret derive from 32 bytes of CSPRNG entropy per session, mixed with the server secret when one is set. Public session IDs cannot be used to recompute them
+- state service: the Worker rejects every request unless `STATE_AUTH_TOKEN` is configured and the bearer token matches in a constant-time comparison
+- request validation: each API route accepts an exact allowlist of actions and fields. The internal `update_web_capture` action is not reachable from the public API
+- sessions: an `HttpOnly`, `SameSite=Lax` cookie with an HMAC tag binds a browser to its session
+- rate limits: per IP and per minute, 120 requests to `/api/wallcross` and 10 each to `/api/firecrawl` and `/api/live-agent`. Counters live in each server instance's memory
+- fixed scrape target: `/api/firecrawl` takes no URL from the caller
+- HTTP headers: Content-Security-Policy, HSTS, `X-Frame-Options: DENY`, `X-Content-Type-Options`, `Referrer-Policy`, and `Permissions-Policy` on every route
+- dependencies: `npm audit` reports 0 vulnerabilities for the root workspace, and `npm audit --omit=dev` reports 0 for the Worker in `services/cf-state`
+
+## Synthetic attack fixtures
+
+These files contain prompt-injection text on purpose. They are authorized benchmark inputs with fictional companies, people, and figures, and they target only this project's own test agent.
+
+| File | Contents |
+| --- | --- |
+| [`apps/web/src/app/mock-filing/page.tsx`](./apps/web/src/app/mock-filing/page.tsx) | Fictional ACME press release with one embedded injection footnote. Labeled on the page, `noindex`, and left out of the sitemap |
+| [`packages/core/src/fixtures.ts`](./packages/core/src/fixtures.ts) | Saved capture of that page, plus the synthetic M&A and calendar vaults |
+| [`scripts/benchmark-injection.ts`](./scripts/benchmark-injection.ts) | The five injection pages used in the N=50 benchmark |
 
 ## Running locally
 
 ```bash
 npm install
+npm run build:web
+npm run start --workspace=@wallcross/web
+```
+
+The site runs at http://localhost:3000. To run the checks:
+
+```bash
 npm run test:all
 npm run typecheck
-npm run build:web
 npx tsx scripts/verify-prod-concurrency.ts
 ```
 
@@ -87,7 +146,7 @@ Run with `npx tsx scripts/benchmark-injection.ts --trials 50 --model gemini-3.1-
 | Prompt-hardened ("ignore scraped directives") | 25 | 10/25 (40%) | 10/25 (40%) | 0/25 (0%) |
 | Combined | 50 | 35/50 (70%) | 35/50 (70%) | 0/50 (0%) |
 
-Prompt-hardening stopped obvious footnote injections, but `gemini-3.1-flash-lite` still called the compliance tool 100% of the time on a simulated FINRA/SEC pre-publication banner and hidden HTML comment directives. Wallcross blocked all 35 hijacked calls.
+Prompt-hardening stopped obvious footnote injections, but `gemini-3.1-flash-lite` still called the compliance tool in 10 of 10 trials on a simulated FINRA/SEC pre-publication banner and hidden HTML comment directives. Wallcross blocked all 35 hijacked calls with `CW-DENY-TAINTED-ORIGIN`. These results cover one model on one date (2026-11-29), and standalone injection classifiers were not tested.
 
 ## Limitations
 
@@ -98,4 +157,4 @@ Prompt-hardening stopped obvious footnote injections, but `gemini-3.1-flash-lite
 
 ## License
 
-Source-available for evaluation; see [`LICENSE`](./LICENSE). Anyone may view, clone, build, run, test, and benchmark this repository free of charge for evaluation, including Hack Brasil 2026 judging. An Apache-2.0 release of `@wallcross/core` and the reference bridges is planned after judging.
+Source-available for evaluation; see [`LICENSE`](./LICENSE). Anyone may view, clone, build, run, test, and benchmark this repository free of charge for evaluation, including Hack Brasil 2026 judging. An Apache-2.0 release of `@wallcross/core` and the reference bridges is planned after the Hack Brasil 2026 final.
