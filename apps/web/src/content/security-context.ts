@@ -88,9 +88,9 @@ export const SECURITY_CONTEXT: ContextEntry[] = [
     ],
   },
   {
-    title: 'A financial-services breach averages USD 6.29 million',
+    title: 'A financial-services data breach costs USD 6.29 million on average',
     source: 'IBM Cost of a Data Breach Report 2026',
-    body: "IBM's 2026 report puts the global average breach at USD 4.99 million. IBM reports financial services at USD 6.29 million per incident, among the highest of any industry.",
+    body: "IBM's 2026 report puts the global average total breach cost at USD 4.99 million, and financial services at USD 6.29 million per incident, among the highest of any industry.",
     links: [
       { label: 'IBM report', href: 'https://www.ibm.com/reports/data-breach' },
       {
