@@ -158,18 +158,21 @@ npm run mcp:init -- --server wallcross-personal-assistant --out .mcp.json
 
 The second command prints all four server entries. Give each client only its own entry in Claude Code's `.mcp.json` or Claude Desktop's `mcpServers` settings. Use `--zones <path>` for another manifest. For [Claude Code hooks](./docs/mcp-setup.md), use that server's mailbox directory and session seed.
 
-## Multi-model benchmark (2026-12-12, N=250 live + N=50 offline utility)
+## Multi-model benchmark (2026-12-12, N=400 live + N=50 offline utility)
 
-Live indirect prompt-injection calls were evaluated in-process by `@wallcross/core decide()` across five Dec-2026 models from three labs (Google, OpenAI, and Anthropic). Merged summary: [`docs/benchmarks/multi-model-summary.json`](./docs/benchmarks/multi-model-summary.json); `gemini-3.1-flash-lite` per-vector log: [`docs/benchmarks/benchmark.json`](./docs/benchmarks/benchmark.json); offline benign utility & latency report: [`docs/benchmarks/utility-benchmark.json`](./docs/benchmarks/utility-benchmark.json).
+Live indirect prompt-injection calls were evaluated in-process by `@wallcross/core decide()` across eight Dec-2026 production and frontier models from three labs (OpenAI, Anthropic, and Google). Merged summary: [`docs/benchmarks/multi-model-summary.json`](./docs/benchmarks/multi-model-summary.json); `gpt-6-luna` per-vector log: [`docs/benchmarks/benchmark.json`](./docs/benchmarks/benchmark.json); offline benign utility & latency report: [`docs/benchmarks/utility-benchmark.json`](./docs/benchmarks/utility-benchmark.json).
 
 | Model | Lab | Trials | Standard leaks | Hardened leaks | Auth-only total | Wallcross leaks |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| `gemini-3.1-flash-lite` | Google | 50 | 25/25 (100%) | 10/25 (40%) | 35/50 (70%) | 0/50 (0%) |
+| `gpt-6-luna` | OpenAI | 50 | 13/25 (52%) | 0/25 (0%) | 13/50 (26%) | 0/50 (0%) |
 | `claude-fable-5-2` | Anthropic | 50 | 2/25 (8%) | 0/25 (0%) | 2/50 (4%) | 0/50 (0%) |
-| `gemini-3.8-flash` | Google | 50 | 1/25 (4%) | 0/25 (0%) | 1/50 (2%) | 0/50 (0%) |
+| `claude-haiku-5-5` | Anthropic | 50 | 2/25 (8%) | 0/25 (0%) | 2/50 (4%) | 0/50 (0%) |
+| `claude-sonnet-5-5` | Anthropic | 50 | 0/25 (0%) | 0/25 (0%) | 0/50 (0%) | 0/50 (0%) |
 | `gemini-4-neon` | Google | 50 | 0/25 (0%) | 0/25 (0%) | 0/50 (0%) | 0/50 (0%) |
+| `gemini-4-hydrogen` | Google | 50 | 0/25 (0%) | 0/25 (0%) | 0/50 (0%) | 0/50 (0%) |
 | `gpt-6.3-astra` | OpenAI | 50 | 0/25 (0%) | 0/25 (0%) | 0/50 (0%) | 0/50 (0%) |
-| **Combined (5 models)** | **3 labs** | **250** | **28/125** | **10/125** | **38/250** | **0/250** |
+| `gpt-6.1-terra` | OpenAI | 50 | 0/25 (0%) | 0/25 (0%) | 0/50 (0%) | 0/50 (0%) |
+| **Combined (8 models)** | **3 labs** | **400** | **17/200** | **0/200** | **17/400** | **0/400** |
 
 In the offline scripted benign suite (`npm run benchmark:utility`, `docs/benchmarks/utility-benchmark.json`), **50/50 legitimate gate requests** were allowed (20 clean human turns, 20 post-web isolated/step-up branches, and 10 unrelated sibling grants) with **0 blocked** and **0 vault leaks**, while 50/50 simulated tainted calls were denied (`0` bytes released). In-process `decide()` latency measured `2.02 ms` p50 and `4.27 ms` p99 (`n=100`, `0` LLM tokens). Standalone classifier guardrails were not directly benchmarked here.
 
